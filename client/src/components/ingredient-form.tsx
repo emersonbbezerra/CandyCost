@@ -189,7 +189,14 @@ export function IngredientForm({ open, onOpenChange, ingredient }: IngredientFor
                   <FormItem>
                     <FormLabel>Quantidade</FormLabel>
                     <FormControl>
-                      <Input type="number" step="0.001" placeholder="5" {...field} onChange={e => field.onChange(Number(e.target.value))} />
+                      <Input
+                        type="number"
+                        step="0.001"
+                        placeholder="5"
+                        {...field}
+                        onChange={e => field.onChange(Number(e.target.value))}
+                        onFocus={e => e.target.select()}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -231,7 +238,14 @@ export function IngredientForm({ open, onOpenChange, ingredient }: IngredientFor
                   <FormItem>
                     <FormLabel>Preço de Compra ({currencySymbol})</FormLabel>
                     <FormControl>
-                      <Input type="number" step="0.01" placeholder="12.50" {...field} onChange={e => field.onChange(Number(e.target.value))} />
+                      <Input
+                        type="number"
+                        step="0.01"
+                        placeholder="12.50"
+                        {...field}
+                        onChange={e => field.onChange(Number(e.target.value))}
+                        onFocus={e => e.target.select()}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

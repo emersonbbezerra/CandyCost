@@ -387,6 +387,7 @@ export function ProductForm({ open, onOpenChange, product }: ProductFormProps) {
                         placeholder="Ex: 49.90"
                         {...field}
                         onChange={e => field.onChange(Number(e.target.value))}
+                        onFocus={e => e.target.select()}
                       />
                     </FormControl>
                     <FormMessage />
@@ -407,6 +408,7 @@ export function ProductForm({ open, onOpenChange, product }: ProductFormProps) {
                         placeholder="Ex: 12"
                         {...field}
                         onChange={e => field.onChange(Number(e.target.value))}
+                        onFocus={e => e.target.select()}
                       />
                     </FormControl>
                     <FormMessage />
@@ -478,6 +480,7 @@ export function ProductForm({ open, onOpenChange, product }: ProductFormProps) {
                         placeholder="60"
                         {...field}
                         onChange={(e) => field.onChange(Number(e.target.value))}
+                        onFocus={e => e.target.select()}
                       />
                     </FormControl>
                     <FormMessage />
@@ -498,6 +501,7 @@ export function ProductForm({ open, onOpenChange, product }: ProductFormProps) {
                         placeholder="60"
                         {...field}
                         onChange={(e) => field.onChange(Number(e.target.value) || 60)}
+                        onFocus={e => e.target.select()}
                       />
                     </FormControl>
                     <FormMessage />
@@ -614,7 +618,7 @@ export function ProductForm({ open, onOpenChange, product }: ProductFormProps) {
                           <FormItem>
                             <FormLabel>Quantidade</FormLabel>
                             <FormControl>
-                              <Input type="number" step="0.001" placeholder="0.5" {...field} onChange={e => field.onChange(Number(e.target.value))} />
+                              <Input type="number" step="0.001" placeholder="0.5" {...field} onChange={e => field.onChange(Number(e.target.value))} onFocus={e => e.target.select()} />
                             </FormControl>
                             <FormMessage />
                           </FormItem>

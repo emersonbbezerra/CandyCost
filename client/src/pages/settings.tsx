@@ -363,6 +363,7 @@ export default function Settings() {
                   max="500"
                   value={settings.defaultMarginPercentage}
                   onChange={(e) => setSettings({ ...settings, defaultMarginPercentage: parseInt(e.target.value) || 0 })}
+                  onFocus={e => e.target.select()}
                   disabled={!isAdmin}
                 />
                 <Percent className="w-4 h-4 text-gray-500" />
@@ -430,6 +431,7 @@ export default function Settings() {
                     step="0.5"
                     value={workConfig.hoursPerDay}
                     onChange={(e) => setWorkConfig(prev => ({ ...prev, hoursPerDay: e.target.value }))}
+                    onFocus={e => e.target.select()}
                     disabled={!isAdmin}
                   />
                   <Clock className="w-4 h-4 text-gray-500" />
@@ -522,6 +524,7 @@ export default function Settings() {
                         max="100"
                         value={settings.priceIncreaseAlertThreshold}
                         onChange={(e) => setSettings({ ...settings, priceIncreaseAlertThreshold: parseInt(e.target.value) || 0 })}
+                        onFocus={e => e.target.select()}
                         disabled={!isAdmin}
                       />
                       <TrendingUp className="w-4 h-4 text-gray-500" />
@@ -554,6 +557,7 @@ export default function Settings() {
                         step="0.01"
                         value={settings.highCostAlertThreshold}
                         onChange={(e) => setSettings({ ...settings, highCostAlertThreshold: parseFloat(e.target.value) || 0 })}
+                        onFocus={e => e.target.select()}
                         disabled={!isAdmin}
                       />
                       <DollarSign className="w-4 h-4 text-gray-500" />

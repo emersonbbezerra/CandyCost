@@ -339,6 +339,7 @@ export default function Ingredients() {
                 setPriceMinFilter(e.target.value);
                 setCurrentPage(1);
               }}
+              onFocus={e => e.target.select()}
               min={0}
             />
             <Input
@@ -349,6 +350,7 @@ export default function Ingredients() {
                 setPriceMaxFilter(e.target.value);
                 setCurrentPage(1);
               }}
+              onFocus={e => e.target.select()}
               min={0}
             />
             <Input
@@ -359,6 +361,7 @@ export default function Ingredients() {
                 setUnitCostMinFilter(e.target.value);
                 setCurrentPage(1);
               }}
+              onFocus={e => e.target.select()}
               min={0}
             />
             <Input
@@ -369,6 +372,7 @@ export default function Ingredients() {
                 setUnitCostMaxFilter(e.target.value);
                 setCurrentPage(1);
               }}
+              onFocus={e => e.target.select()}
               min={0}
             />
           </div>

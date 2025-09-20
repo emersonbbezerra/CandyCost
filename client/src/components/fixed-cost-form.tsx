@@ -101,6 +101,7 @@ export function FixedCostForm({ fixedCost, onSubmit, onCancel, isLoading }: Fixe
               min="0"
               value={formData.value}
               onChange={(e) => handleInputChange("value", e.target.value)}
+              onFocus={e => e.target.select()}
               placeholder="0,00"
               required
             />
