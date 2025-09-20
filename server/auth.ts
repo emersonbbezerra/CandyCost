@@ -79,11 +79,11 @@ export function getSession() {
 
   return session({
     secret:
-      process.env.SESSION_SECRET ||
-      'confei-calc-secret-key-change-in-production',
+      process.env.SESSION_SECRET || 'candycost-secret-key-change-in-production',
     store: sessionStore,
     resave: false,
     saveUninitialized: false,
+    rolling: true, // Renova a sessão a cada requisição
     cookie: {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production', // true em produção com HTTPS
