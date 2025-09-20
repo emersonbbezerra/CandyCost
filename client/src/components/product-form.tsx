@@ -63,6 +63,33 @@ export function ProductForm({ open, onOpenChange, product }: ProductFormProps) {
   const { toast } = useToast();
   const costInvalidation = useCostInvalidation();
 
+  // Estado para o campo de preço formatado
+  const [salePriceDisplayValue, setSalePriceDisplayValue] = useState("0,00");
+
+  // Funções auxiliares para formatação monetária
+  const formatCurrency = (value: string) => {
+    // Remove tudo que não for dígito
+    const numericValue = value.replace(/\D/g, '');
+
+    // Se estiver vazio, retorna 0,00
+    if (!numericValue || numericValue === '0') return "0,00";
+
+    // Converte para centavos e formata
+    const cents = parseInt(numericValue);
+    const reais = cents / 100;
+
+    return reais.toLocaleString('pt-BR', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+  };
+
+  const parseCurrencyToNumber = (formattedValue: string) => {
+    // Remove separadores de milhares e substitui vírgula por ponto
+    const numericString = formattedValue.replace(/\./g, '').replace(',', '.');
+    return parseFloat(numericString) || 0;
+  };
+
   const { data: ingredients = [] } = useQuery<Ingredient[]>({
     queryKey: ["/api/ingredients"],
   });
@@ -117,6 +144,15 @@ export function ProductForm({ open, onOpenChange, product }: ProductFormProps) {
       })) || [],
     },
   });
+
+  // Sincronizar o campo formatado quando o produto mudar
+  useEffect(() => {
+    const salePrice = extractUnitSalePrice(product);
+    setSalePriceDisplayValue(salePrice.toLocaleString('pt-BR', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    }));
+  }, [product]);
 
   const { fields, append, remove } = useFieldArray({
     control: form.control,
@@ -381,13 +417,29 @@ export function ProductForm({ open, onOpenChange, product }: ProductFormProps) {
                     <FormLabel>Preço de Venda (por unidade)</FormLabel>
                     <FormControl>
                       <Input
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        placeholder="Ex: 49.90"
-                        {...field}
-                        onChange={e => field.onChange(Number(e.target.value))}
+                        type="text"
+                        placeholder="0,00"
+                        value={salePriceDisplayValue}
+                        onChange={(e) => {
+                          const formattedValue = formatCurrency(e.target.value);
+                          setSalePriceDisplayValue(formattedValue);
+                          // Atualizar o valor numérico no form
+                          const numericValue = parseCurrencyToNumber(formattedValue);
+                          field.onChange(numericValue);
+                        }}
                         onFocus={e => e.target.select()}
+                        onKeyDown={(e) => {
+                          // Permitir apenas números e teclas de controle
+                          const allowedKeys = [
+                            'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight',
+                            'Home', 'End', 'Tab', 'Enter'
+                          ];
+
+                          if (!allowedKeys.includes(e.key) &&
+                            !/[0-9]/.test(e.key)) {
+                            e.preventDefault();
+                          }
+                        }}
                       />
                     </FormControl>
                     <FormMessage />

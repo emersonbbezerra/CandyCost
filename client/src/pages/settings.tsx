@@ -69,6 +69,34 @@ const defaultSettings: SystemSettings = {
 
 export default function Settings() {
   const [settings, setSettings] = useState<SystemSettings>(defaultSettings);
+
+  // Estado para o campo de limite de custo formatado
+  const [costThresholdDisplayValue, setCostThresholdDisplayValue] = useState("50,00");
+
+  // Funções auxiliares para formatação monetária
+  const formatCurrency = (value: string) => {
+    // Remove tudo que não for dígito
+    const numericValue = value.replace(/\D/g, '');
+
+    // Se estiver vazio, retorna 0,00
+    if (!numericValue || numericValue === '0') return "0,00";
+
+    // Converte para centavos e formata
+    const cents = parseInt(numericValue);
+    const reais = cents / 100;
+
+    return reais.toLocaleString('pt-BR', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+  };
+
+  const parseCurrencyToNumber = (formattedValue: string) => {
+    // Remove separadores de milhares e substitui vírgula por ponto
+    const numericString = formattedValue.replace(/\./g, '').replace(',', '.');
+    return parseFloat(numericString) || 0;
+  };
+
   const [workConfig, setWorkConfig] = useState<WorkConfiguration>({
     workDaysPerWeek: 5, // compatibilidade
     hoursPerDay: "8.00",
@@ -134,6 +162,11 @@ export default function Settings() {
   useEffect(() => {
     if (currentSettings && !isLoading && !dataLoaded) {
       setSettings(currentSettings);
+      // Sincronizar o campo formatado
+      setCostThresholdDisplayValue(currentSettings.highCostAlertThreshold.toLocaleString('pt-BR', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }));
       setDataLoaded(true);
     }
   }, [currentSettings, isLoading, dataLoaded]);  // Atualizar configuração de trabalho quando carregar
@@ -552,12 +585,29 @@ export default function Settings() {
                     <div className="flex items-center space-x-2">
                       <Input
                         id="costThreshold"
-                        type="number"
-                        min="1"
-                        step="0.01"
-                        value={settings.highCostAlertThreshold}
-                        onChange={(e) => setSettings({ ...settings, highCostAlertThreshold: parseFloat(e.target.value) || 0 })}
+                        type="text"
+                        value={costThresholdDisplayValue}
+                        onChange={(e) => {
+                          const formattedValue = formatCurrency(e.target.value);
+                          setCostThresholdDisplayValue(formattedValue);
+                          // Atualizar o valor numérico no settings
+                          const numericValue = parseCurrencyToNumber(formattedValue);
+                          setSettings({ ...settings, highCostAlertThreshold: numericValue });
+                        }}
                         onFocus={e => e.target.select()}
+                        onKeyDown={(e) => {
+                          // Permitir apenas números e teclas de controle
+                          const allowedKeys = [
+                            'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight',
+                            'Home', 'End', 'Tab', 'Enter'
+                          ];
+
+                          if (!allowedKeys.includes(e.key) &&
+                            !/[0-9]/.test(e.key)) {
+                            e.preventDefault();
+                          }
+                        }}
+                        placeholder="0,00"
                         disabled={!isAdmin}
                       />
                       <DollarSign className="w-4 h-4 text-gray-500" />
