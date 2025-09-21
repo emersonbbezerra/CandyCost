@@ -477,9 +477,6 @@ export const productService = {
         );
 
         // Calcular custo total do produto depois da alteração
-        console.log(
-          '📈 [trackCostChangesForAffectedProducts] Calculating new product cost...'
-        );
         const newProductCost = await this.calculateProductCost(
           String(recipe.product.id)
         );
@@ -798,14 +795,6 @@ export const productService = {
 
         // Simular diferença: usar a proporção da receita para estimar impacto
         const estimatedOldCostPerUnit = currentCostPerUnit * 0.95; // 5% menos como estimativa
-
-        console.log(
-          `📊 [propagateCostChangeToProductDependencies] Cost analysis for ${
-            recipe.product?.name
-          }: Current R$ ${currentCostPerUnit.toFixed(
-            4
-          )}, Estimated old: R$ ${estimatedOldCostPerUnit.toFixed(4)}`
-        );
 
         // Para registrar no histórico com diferença estimada
         await priceHistoryService.createPriceHistory({
