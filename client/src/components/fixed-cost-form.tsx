@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useCurrencySymbol } from "@/contexts/SettingsContext";
 import { FIXED_COST_CATEGORIES, RECURRENCE_TYPES } from "@shared/constants";
 import type { FixedCost, InsertFixedCost } from "@shared/schema";
+import { Loader2 } from "lucide-react";
 import { useState } from "react";
 
 interface FixedCostFormProps {
@@ -202,7 +203,14 @@ export function FixedCostForm({ fixedCost, onSubmit, onCancel, isLoading }: Fixe
 
           <div className="flex gap-2 pt-4">
             <Button type="submit" disabled={isLoading}>
-              {isLoading ? "Salvando..." : (fixedCost ? "Atualizar" : "Criar")}
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Salvando...
+                </>
+              ) : (
+                fixedCost ? "Atualizar" : "Salvar"
+              )}
             </Button>
             <Button type="button" variant="outline" onClick={onCancel}>
               Cancelar

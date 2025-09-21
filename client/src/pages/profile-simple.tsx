@@ -7,7 +7,7 @@ import { errorToast, successToast, useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Lock, Settings, Shield, User } from "lucide-react";
+import { Loader2, Lock, Settings, Shield, User } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -256,7 +256,14 @@ export default function ProfileSimple() {
                       disabled={updateProfileMutation.isPending}
                       className="w-full md:w-auto"
                     >
-                      {updateProfileMutation.isPending ? "Salvando..." : "Salvar Alterações"}
+                      {updateProfileMutation.isPending ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          Salvando...
+                        </>
+                      ) : (
+                        "Salvar Alterações"
+                      )}
                     </Button>
                   </form>
                 </Form>
@@ -338,7 +345,14 @@ export default function ProfileSimple() {
                         disabled={changePasswordMutation.isPending || !isAdmin}
                         className="w-full sm:w-auto"
                       >
-                        {changePasswordMutation.isPending ? "Alterando..." : "Alterar Senha"}
+                        {changePasswordMutation.isPending ? (
+                          <>
+                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                            Alterando...
+                          </>
+                        ) : (
+                          "Alterar Senha"
+                        )}
                       </Button>
                       {!isAdmin && (
                         <div className="flex items-center gap-2 text-sm text-amber-600 bg-amber-50 p-3 rounded-lg border border-amber-200">

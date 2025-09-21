@@ -8,7 +8,7 @@ import { errorToast, successToast, useToast } from "@/hooks/use-toast";
 import { useCostInvalidation } from "@/hooks/useCostInvalidation";
 import { apiRequest } from "@/lib/queryClient";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle, Database, Download, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle, Database, Download, Loader2, Upload } from "lucide-react";
 import { useState } from "react";
 
 export function BackupRestore({ isReadOnly = false }: { isReadOnly?: boolean }) {
@@ -212,7 +212,14 @@ export function BackupRestore({ isReadOnly = false }: { isReadOnly?: boolean }) 
             disabled={isBackingUp || isReadOnly}
             className="w-full"
           >
-            {isBackingUp ? "Criando Backup..." : "Fazer Backup Completo"}
+            {isBackingUp ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                Criando Backup...
+              </>
+            ) : (
+              "Fazer Backup Completo"
+            )}
           </Button>
         </CardContent>
       </Card>
@@ -267,7 +274,14 @@ export function BackupRestore({ isReadOnly = false }: { isReadOnly?: boolean }) 
             variant="destructive"
             className="w-full"
           >
-            {isRestoring ? "Restaurando..." : "Restaurar Dados"}
+            {isRestoring ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                Restaurando...
+              </>
+            ) : (
+              "Restaurar Dados"
+            )}
           </Button>
 
           <p className="text-xs text-gray-500">

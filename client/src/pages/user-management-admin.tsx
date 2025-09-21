@@ -11,7 +11,7 @@ import { errorToast, successToast, useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CalendarDays, Crown, Edit, KeyRound, Mail, Shield, Trash2, Users } from "lucide-react";
+import { CalendarDays, Crown, Edit, KeyRound, Loader2, Mail, Shield, Trash2, Users } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -505,7 +505,14 @@ export default function UserManagementAdmin() {
                   Cancelar
                 </Button>
                 <Button type="submit" disabled={updateUserMutation.isPending}>
-                  {updateUserMutation.isPending ? "Salvando..." : "Salvar Alterações"}
+                  {updateUserMutation.isPending ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Salvando...
+                    </>
+                  ) : (
+                    "Salvar Alterações"
+                  )}
                 </Button>
               </DialogFooter>
             </form>
@@ -564,7 +571,14 @@ export default function UserManagementAdmin() {
                   Cancelar
                 </Button>
                 <Button type="submit" disabled={resetPasswordMutation.isPending}>
-                  {resetPasswordMutation.isPending ? "Resetando..." : "Resetar Senha"}
+                  {resetPasswordMutation.isPending ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Resetando...
+                    </>
+                  ) : (
+                    "Resetar Senha"
+                  )}
                 </Button>
               </DialogFooter>
             </form>

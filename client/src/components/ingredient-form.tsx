@@ -13,6 +13,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { INGREDIENT_CATEGORIES, UNITS } from "@shared/constants";
 import { insertIngredientSchema, type Ingredient } from "@shared/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -355,7 +356,14 @@ export function IngredientForm({ open, onOpenChange, ingredient }: IngredientFor
                 Cancelar
               </Button>
               <Button type="submit" disabled={isLoading}>
-                {isLoading ? "Salvando..." : "Salvar Ingrediente"}
+                {isLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Salvando...
+                  </>
+                ) : (
+                  "Salvar Ingrediente"
+                )}
               </Button>
             </DialogFooter>
           </form>

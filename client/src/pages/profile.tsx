@@ -8,7 +8,7 @@ import { errorToast, successToast, useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CheckCircle, Lock, Settings, User } from "lucide-react";
+import { CheckCircle, Loader2, Lock, Settings, User } from "lucide-react";
 import React, { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -251,7 +251,14 @@ export default function Profile() {
                       type="submit"
                       disabled={updateProfileMutation.isPending}
                     >
-                      {updateProfileMutation.isPending ? "Salvando..." : "Salvar Alterações"}
+                      {updateProfileMutation.isPending ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          Salvando...
+                        </>
+                      ) : (
+                        "Salvar Alterações"
+                      )}
                     </Button>
                   </div>
                 </form>
@@ -326,7 +333,14 @@ export default function Profile() {
                       disabled={changePasswordMutation.isPending}
                       className="w-full md:w-auto"
                     >
-                      {changePasswordMutation.isPending ? "Alterando..." : "Alterar Senha"}
+                      {changePasswordMutation.isPending ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          Alterando...
+                        </>
+                      ) : (
+                        "Alterar Senha"
+                      )}
                     </Button>
                   </div>
                 </form>
