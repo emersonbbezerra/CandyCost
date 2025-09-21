@@ -7,14 +7,8 @@ import { prisma } from '../db';
 
 router.get('/', isAuthenticated, async (req, res) => {
   try {
-    console.log('=== INÍCIO GET /api/settings ===');
-
     // Buscar configuração de trabalho do banco de dados
     const workConfig = await prisma.workConfiguration.findFirst();
-    console.log(
-      'Configuração encontrada no banco:',
-      workConfig ? 'Sim' : 'Não'
-    );
 
     if (!workConfig) {
       // Se não existe, criar configuração padrão
@@ -69,11 +63,6 @@ router.get('/', isAuthenticated, async (req, res) => {
         monthlyWorkingHours: defaultConfig.monthlyWorkingHours,
       };
 
-      console.log(
-        'Retornando configuração padrão:',
-        JSON.stringify(systemSettings, null, 2)
-      );
-      console.log('=== FIM GET /api/settings (padrão) ===');
       return res.json(systemSettings);
     }
 
@@ -105,12 +94,6 @@ router.get('/', isAuthenticated, async (req, res) => {
       monthlyWorkingHours: workConfig.monthlyWorkingHours,
     };
 
-    console.log(
-      'Retornando configuração existente:',
-      JSON.stringify(systemSettings, null, 2)
-    );
-    console.log('=== FIM GET /api/settings (existente) ===');
-
     res.json(systemSettings);
   } catch (error) {
     console.error('=== ERRO GET /api/settings ===');
@@ -121,40 +104,20 @@ router.get('/', isAuthenticated, async (req, res) => {
 
 router.put('/', isAuthenticated, async (req, res) => {
   try {
-    console.log('=== INÍCIO PUT /api/settings ===');
-    console.log(
-      'Dados recebidos (req.body):',
-      JSON.stringify(req.body, null, 2)
-    );
-    console.log('User object:', JSON.stringify(req.user, null, 2));
-
     // Verificar se o usuário é admin
     const isAdmin = req.user && (req.user as any).role === 'admin';
-    console.log('É admin?', isAdmin);
 
     // Se não for admin, filtrar apenas configurações permitidas
     let allowedData = req.body;
     if (!isAdmin) {
-      console.log('Usuário não-admin: filtrando dados permitidos');
       allowedData = {
         enablePriceAlerts: req.body.enablePriceAlerts,
         enableCostAlerts: req.body.enableCostAlerts,
       };
-      console.log('Dados filtrados para não-admin:', allowedData);
-    } else {
-      console.log('Usuário ADMIN: mantendo todos os dados');
-      console.log(
-        'AllowedData (todos os dados):',
-        JSON.stringify(allowedData, null, 2)
-      );
     }
 
     // Buscar configuração existente
     let workConfig = await prisma.workConfiguration.findFirst();
-    console.log(
-      'Configuração existente:',
-      workConfig ? 'Encontrada' : 'Não encontrada'
-    );
 
     if (!workConfig) {
       // Se não existe, criar configuração padrão com os dados recebidos
@@ -190,7 +153,6 @@ router.put('/', isAuthenticated, async (req, res) => {
         });
       } else {
         // Usuário não-admin: retornar erro se tentar criar configuração
-        console.log('Usuário não-admin tentando criar configuração - negado');
         return res.status(403).json({
           message:
             'Apenas administradores podem criar configurações do sistema',
@@ -298,12 +260,6 @@ router.put('/', isAuthenticated, async (req, res) => {
       annualWorkingHours: workConfig.annualWorkingHours,
       monthlyWorkingHours: workConfig.monthlyWorkingHours,
     };
-
-    console.log(
-      'Configuração final salva:',
-      JSON.stringify(systemSettings, null, 2)
-    );
-    console.log('=== FIM PUT /api/settings ===');
 
     res.json(systemSettings);
   } catch (error) {

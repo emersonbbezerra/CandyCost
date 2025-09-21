@@ -132,13 +132,6 @@ export default function Settings() {
   // Verificar se o usuário é admin para determinar quais configurações podem ser alteradas
   const isAdmin = user?.role === 'admin';
 
-  // Debug: Log para verificar role do usuário
-  console.log('=== DEBUG USER ===');
-  console.log('User object:', user);
-  console.log('User role:', user?.role);
-  console.log('Is admin?', isAdmin);
-  console.log('================');
-
   // Calcular estatísticas de trabalho em tempo real
   const workingDaysCalculation = useMemo(() => {
     const workingDaysConfig: WorkingDaysConfig = {
@@ -178,13 +171,7 @@ export default function Settings() {
   // Atualizar configurações quando dados carregarem
   useEffect(() => {
     if (currentSettings && !isLoading) {
-      console.log('🔄 ===== CARREGANDO SETTINGS =====');
-      console.log('📊 Dados recebidos do backend:', JSON.stringify(currentSettings, null, 2));
-      console.log('📊 Estado atual (antes):', JSON.stringify(settings, null, 2));
-
       setSettings(currentSettings);
-
-      console.log('📊 Novo estado definido');
 
       // Sincronizar o campo formatado
       setCostThresholdDisplayValue(currentSettings.highCostAlertThreshold.toLocaleString('pt-BR', {
@@ -193,9 +180,7 @@ export default function Settings() {
       }));
       if (!dataLoaded) {
         setDataLoaded(true);
-        console.log('✅ DataLoaded definido como true');
       }
-      console.log('🔄 ===== FIM CARREGANDO SETTINGS =====');
     }
   }, [currentSettings, isLoading]);  // Removido dataLoaded da dependência para permitir atualizações  // Atualizar configuração de trabalho quando carregar
   useEffect(() => {
@@ -206,9 +191,6 @@ export default function Settings() {
 
   const saveAllConfigurationsMutation = useMutation({
     mutationFn: async () => {
-      console.log('=== INÍCIO SAVE SETTINGS ===');
-      console.log('Settings atuais:', settings);
-
       // Preparar dados das configurações gerais
       let settingsEndpoint = "/api/settings";
       let settingsToSend = settings;
@@ -221,28 +203,17 @@ export default function Settings() {
         } as SystemSettings;
       }
 
-      console.log('Endpoint:', settingsEndpoint);
-      console.log('=== DEBUG SETTINGS ===');
-      console.log('Settings para enviar:', JSON.stringify(settingsToSend, null, 2));
-      console.log('É admin?', isAdmin);
-      console.log('======================');
-
       // TESTE: Aguardar um momento antes de fazer o request
       await new Promise(resolve => setTimeout(resolve, 500));
 
       // Salvar APENAS as configurações gerais (sem workConfig)
       const response = await apiRequest("PUT", settingsEndpoint, settingsToSend);
       const savedData = await response.json();
-      console.log('Settings salvos:', savedData);
 
-      console.log('=== FIM SAVE SETTINGS ===');
       return { settings: savedData };
     },
     onSuccess: (data) => {
-      console.log('💾 onSuccess - Dados retornados pelo backend:', data);
-
       // Atualizar estados locais
-      console.log('📝 Atualizando estado local settings:', data.settings);
       setSettings(data.settings);
 
       // Invalidar queries gerais
@@ -250,7 +221,6 @@ export default function Settings() {
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
 
       // Forçar recarregamento das configurações com refetch
-      console.log('🔄 Invalidando e forçando refetch das configurações...');
       queryClient.invalidateQueries({
         queryKey: ["/api/settings"],
         refetchType: 'all'
@@ -277,9 +247,6 @@ export default function Settings() {
   // Mutação separada para salvar apenas a configuração de trabalho
   const saveWorkConfigurationMutation = useMutation({
     mutationFn: async () => {
-      console.log('=== INÍCIO SAVE WORK CONFIG ===');
-      console.log('WorkConfig atual:', workConfig);
-
       // Verificar validação dos dias da semana
       if (!validateWorkingDaysConfig({
         workMonday: workConfig.workMonday,
@@ -301,19 +268,13 @@ export default function Settings() {
         hoursPerDay: parseFloat(configData.hoursPerDay) || 8
       };
 
-      console.log('Dados para enviar (workConfig):', cleanWorkConfigData);
-
       // Salvar configuração de trabalho
       const workConfigResponse = await apiRequest("PUT", "/api/work-config/work-configuration", cleanWorkConfigData);
       const savedWorkConfig = await workConfigResponse.json();
-      console.log('WorkConfig salvo:', savedWorkConfig);
 
-      console.log('=== FIM SAVE WORK CONFIG ===');
       return savedWorkConfig;
     },
     onSuccess: (savedWorkConfig) => {
-      console.log('💾 Work Config salvo com sucesso:', savedWorkConfig);
-
       // Atualizar estado local
       setWorkConfig(savedWorkConfig);
 
@@ -442,7 +403,7 @@ export default function Settings() {
   }
 
   return (
-    <div className="p-4 lg:p-8 max-w-4xl w-full min-w-0 overflow-x-hidden">
+    <div className="p-4 lg:p-8 w-full min-w-0 overflow-x-hidden">
       <div className="mb-5">
         <h2 className="text-3xl font-bold text-gray-900 flex items-center">
           <SettingsIcon className="w-8 h-8 mr-3 text-blue-600" />
@@ -473,12 +434,12 @@ export default function Settings() {
           </TabsTrigger>
           <TabsTrigger value="work" className="flex items-center space-x-2">
             <Clock className="h-4 w-4" />
-            <span>Horários de Trabalho</span>
+            <span>Configurações de Trabalho</span>
           </TabsTrigger>
         </TabsList>
 
         {/* Aba: Configurações Gerais do Sistema */}
-        <TabsContent value="general" className="space-y-6">
+        <TabsContent value="general" className="space-y-6 mt-6">
           {/* Configurações Gerais */}
           <Card>
             <CardHeader>
@@ -703,7 +664,7 @@ export default function Settings() {
         </TabsContent>
 
         {/* Aba: Horários e Dias de Trabalho */}
-        <TabsContent value="work" className="space-y-6">
+        <TabsContent value="work" className="space-y-6 mt-6">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center">
@@ -776,20 +737,20 @@ export default function Settings() {
                   <Info className="w-4 h-4 text-blue-600" />
                   <span className="text-sm font-medium text-blue-800">Estatísticas de Trabalho Calculadas</span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                  <div className="flex justify-between">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+                  <div className="flex justify-between lg:flex-col lg:items-center lg:text-center">
                     <span className="text-blue-700">Dias de trabalho por ano:</span>
                     <span className="font-semibold text-blue-800">{workingDaysCalculation.annualWorkingDays} dias</span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex justify-between lg:flex-col lg:items-center lg:text-center">
                     <span className="text-blue-700">Horas de trabalho por ano:</span>
                     <span className="font-semibold text-blue-800">{workingDaysCalculation.annualWorkingHours.toFixed(0)} horas</span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex justify-between lg:flex-col lg:items-center lg:text-center">
                     <span className="text-blue-700">Média de horas por mês:</span>
                     <span className="font-semibold text-blue-800">{workingDaysCalculation.monthlyWorkingHours.toFixed(1)} horas</span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex justify-between lg:flex-col lg:items-center lg:text-center">
                     <span className="text-blue-700">Média de dias por mês:</span>
                     <span className="font-semibold text-blue-800">{workingDaysCalculation.averageWorkingDaysPerMonth.toFixed(1)} dias</span>
                   </div>

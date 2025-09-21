@@ -335,30 +335,6 @@ export class FixedCostController {
 
       // Histórico agregado do custo fixo (toggle)
       try {
-        console.log('='.repeat(60));
-        console.log('🔄 TOGGLE FIXED COST DEBUG INFO:');
-        console.log('='.repeat(60));
-        console.log('Current Fixed Cost:', {
-          id: currentFixedCost.id,
-          name: currentFixedCost.name,
-          isActive: currentFixedCost.isActive,
-        });
-        console.log('Refreshed Fixed Cost:', {
-          id: refreshedFixedCost.id,
-          name: refreshedFixedCost.name,
-          isActive: refreshedFixedCost.isActive,
-        });
-        console.log('History Values:');
-        console.log(
-          '  OldPrice (current state):',
-          currentFixedCost.isActive ? 1 : 0
-        );
-        console.log(
-          '  NewPrice (new state):',
-          refreshedFixedCost.isActive ? 1 : 0
-        );
-        console.log('='.repeat(60));
-
         const historyData = {
           itemType: 'fixed_cost',
           itemName: refreshedFixedCost.name,
@@ -369,7 +345,6 @@ export class FixedCostController {
           description: refreshedFixedCost.isActive ? 'Ativado' : 'Desativado',
         };
 
-        console.log('🎯 Creating History Record with NEW LOGIC:', historyData);
         await priceHistoryRepository.create(historyData);
       } catch (e) {
         console.error(
