@@ -106,10 +106,19 @@ export class FixedCostService {
       ...cleanData
     } = data as any;
 
+    // Buscar configuração existente para preservar campos não atualizados
+    const existingConfig = await prisma.workConfiguration.findFirstOrThrow({
+      where: { id: oldConfig.id },
+    });
+
     const updated = await prisma.workConfiguration.update({
       where: { id: oldConfig.id },
       data: {
+        // Preservar todos os campos existentes
+        ...existingConfig,
+        // Sobrescrever apenas com os campos enviados
         ...cleanData,
+        // Garantir que o updatedAt seja atualizado
         updatedAt: new Date(),
       },
     });

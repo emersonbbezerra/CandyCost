@@ -8,41 +8,8 @@ import {
   type WorkingDaysConfig,
 } from './utils/workingDaysCalculator';
 
-async function setupSessionsTable() {
-  try {
-    // Drop existing sessions table if it exists
-    await prisma.$executeRaw`DROP TABLE IF EXISTS sessions CASCADE`;
-
-    // Criar tabela de sessões com estrutura correta para connect-pg-simple
-    await prisma.$executeRaw`
-      CREATE TABLE sessions (
-        sid VARCHAR NOT NULL COLLATE "default",
-        sess JSON NOT NULL,
-        expire TIMESTAMP(6) NOT NULL
-      )
-      WITH (OIDS=FALSE);
-    `;
-
-    await prisma.$executeRaw`
-      ALTER TABLE sessions ADD CONSTRAINT session_pkey PRIMARY KEY (sid) NOT DEFERRABLE INITIALLY IMMEDIATE;
-    `;
-
-    await prisma.$executeRaw`
-      CREATE INDEX IDX_session_expire ON sessions (expire);
-    `;
-
-    console.log('✓ Sessions table configured successfully!');
-  } catch (error) {
-    console.error('Error setting up sessions table:', error);
-    throw error;
-  }
-}
-
 async function seed() {
   try {
-    // Setup sessions table first
-    await setupSessionsTable();
-
     // Verificar se os dados já existem
     const existingIngredients = await prisma.ingredient.count();
     const existingProducts = await prisma.product.count();
@@ -133,7 +100,7 @@ async function seed() {
       },
       {
         name: 'Essência de Baunilha',
-        category: 'Essências',
+        category: 'Especiarias',
         quantity: 0.03,
         unit: 'kg',
         price: 12.0,
@@ -141,7 +108,7 @@ async function seed() {
       },
       {
         name: 'Fermento em Pó',
-        category: 'Fermentos',
+        category: 'Outros',
         quantity: 0.1,
         unit: 'kg',
         price: 4.2,
@@ -189,7 +156,7 @@ async function seed() {
       },
       {
         name: 'Granola',
-        category: 'Cereais',
+        category: 'Outros',
         quantity: 0.5,
         unit: 'kg',
         price: 12.0,
@@ -274,7 +241,7 @@ async function seed() {
         preparationTimeMinutes: 120,
         unitSalePrice: 80.0 / 12,
         yield: 12,
-        yieldUnit: 'fatia',
+        yieldUnit: 'un',
       },
       {
         name: 'Bolo de Morango',
@@ -285,7 +252,7 @@ async function seed() {
         preparationTimeMinutes: 90,
         unitSalePrice: 75.0 / 12,
         yield: 12,
-        yieldUnit: 'fatia',
+        yieldUnit: 'un',
       },
       {
         name: 'Cheesecake de Frutas Vermelhas',
@@ -296,7 +263,7 @@ async function seed() {
         preparationTimeMinutes: 180,
         unitSalePrice: 90.0 / 14,
         yield: 14,
-        yieldUnit: 'fatia',
+        yieldUnit: 'un',
       },
       {
         name: 'Açaí na Tigela Premium',
@@ -307,7 +274,7 @@ async function seed() {
         preparationTimeMinutes: 10,
         unitSalePrice: 18.0,
         yield: 1,
-        yieldUnit: 'porção',
+        yieldUnit: 'un',
       },
       {
         name: 'Brownie com Nozes',
@@ -329,7 +296,7 @@ async function seed() {
         preparationTimeMinutes: 150,
         unitSalePrice: 95.0 / 14,
         yield: 14,
-        yieldUnit: 'fatia',
+        yieldUnit: 'un',
       },
       {
         name: 'Beijinho Gourmet',
@@ -351,7 +318,7 @@ async function seed() {
         preparationTimeMinutes: 5,
         unitSalePrice: 9.0,
         yield: 1,
-        yieldUnit: 'fatia',
+        yieldUnit: 'un',
       },
       {
         name: 'Calda de Chocolate',
@@ -433,7 +400,7 @@ async function seed() {
       });
     }
 
-    // Sample recipes
+    // Receitas de exemplo
     const sampleRecipes = [
       {
         productIndex: 0,
@@ -709,7 +676,7 @@ async function seed() {
         unit: 'kg',
       },
       // --- Novas receitas adicionadas para produtos que estavam sem composição ---
-      // productIndex 10: Fatia de Bolo Red Velvet (simples, 1 fatia)
+      // productIndex 10: Fatia de Bolo Red Velvet (simples, 1 unidade)
       {
         productIndex: 10,
         ingredientIndex: 0, // Farinha de Trigo
@@ -928,7 +895,7 @@ async function seed() {
     await prisma.workConfiguration.create({
       data: {
         hoursPerDay: 8.0,
-        daysPerMonth: 22.0, // mantido para compatibilidade
+        daysPerMonth: 22.0,
         hourlyRate: 25.0,
         highCostAlertThreshold: 50.0,
         currencySymbol: 'R$',
@@ -936,7 +903,7 @@ async function seed() {
         enablePriceAlerts: true,
         defaultMarginPercentage: 60.0,
         priceIncreaseAlertThreshold: 20.0,
-        businessName: 'Doces da Maria - Demo',
+        businessName: 'Minha Confeitaria',
         // Configuração de dias da semana
         workMonday: defaultWorkConfig.workMonday,
         workTuesday: defaultWorkConfig.workTuesday,
@@ -964,7 +931,7 @@ async function seed() {
     const sampleFixedCosts = [
       {
         name: 'Aluguel da Cozinha',
-        category: 'Imóvel',
+        category: 'Aluguel',
         value: 1500.0,
         recurrence: 'monthly',
         description: 'Aluguel mensal do espaço de produção',
@@ -972,7 +939,7 @@ async function seed() {
       },
       {
         name: 'Energia Elétrica',
-        category: 'Utilidades',
+        category: 'Energia Elétrica',
         value: 300.0,
         recurrence: 'monthly',
         description: 'Conta de luz mensal',
@@ -980,7 +947,7 @@ async function seed() {
       },
       {
         name: 'Gás de Cozinha',
-        category: 'Utilidades',
+        category: 'Gás, Água',
         value: 150.0,
         recurrence: 'monthly',
         description: 'Gás para fogão e forno',
@@ -988,7 +955,7 @@ async function seed() {
       },
       {
         name: 'Seguro Empresarial',
-        category: 'Seguros',
+        category: 'Outros',
         value: 800.0,
         recurrence: 'yearly',
         description: 'Seguro anual da empresa',
@@ -996,7 +963,7 @@ async function seed() {
       },
       {
         name: 'Contador',
-        category: 'Serviços',
+        category: 'Despesas Administrativas',
         value: 400.0,
         recurrence: 'monthly',
         description: 'Serviços contábeis mensais',

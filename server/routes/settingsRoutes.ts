@@ -7,8 +7,14 @@ import { prisma } from '../db';
 
 router.get('/', isAuthenticated, async (req, res) => {
   try {
+    console.log('=== INÍCIO GET /api/settings ===');
+
     // Buscar configuração de trabalho do banco de dados
     const workConfig = await prisma.workConfiguration.findFirst();
+    console.log(
+      'Configuração encontrada no banco:',
+      workConfig ? 'Sim' : 'Não'
+    );
 
     if (!workConfig) {
       // Se não existe, criar configuração padrão
@@ -63,6 +69,11 @@ router.get('/', isAuthenticated, async (req, res) => {
         monthlyWorkingHours: defaultConfig.monthlyWorkingHours,
       };
 
+      console.log(
+        'Retornando configuração padrão:',
+        JSON.stringify(systemSettings, null, 2)
+      );
+      console.log('=== FIM GET /api/settings (padrão) ===');
       return res.json(systemSettings);
     }
 
@@ -94,8 +105,15 @@ router.get('/', isAuthenticated, async (req, res) => {
       monthlyWorkingHours: workConfig.monthlyWorkingHours,
     };
 
+    console.log(
+      'Retornando configuração existente:',
+      JSON.stringify(systemSettings, null, 2)
+    );
+    console.log('=== FIM GET /api/settings (existente) ===');
+
     res.json(systemSettings);
   } catch (error) {
+    console.error('=== ERRO GET /api/settings ===');
     console.error('Erro ao buscar configurações:', error);
     res.status(500).json({ message: 'Erro ao buscar configurações' });
   }
@@ -103,107 +121,151 @@ router.get('/', isAuthenticated, async (req, res) => {
 
 router.put('/', isAuthenticated, async (req, res) => {
   try {
+    console.log('=== INÍCIO PUT /api/settings ===');
+    console.log(
+      'Dados recebidos (req.body):',
+      JSON.stringify(req.body, null, 2)
+    );
+    console.log('User object:', JSON.stringify(req.user, null, 2));
+
+    // Verificar se o usuário é admin
+    const isAdmin = req.user && (req.user as any).role === 'admin';
+    console.log('É admin?', isAdmin);
+
+    // Se não for admin, filtrar apenas configurações permitidas
+    let allowedData = req.body;
+    if (!isAdmin) {
+      console.log('Usuário não-admin: filtrando dados permitidos');
+      allowedData = {
+        enablePriceAlerts: req.body.enablePriceAlerts,
+        enableCostAlerts: req.body.enableCostAlerts,
+      };
+      console.log('Dados filtrados para não-admin:', allowedData);
+    } else {
+      console.log('Usuário ADMIN: mantendo todos os dados');
+      console.log(
+        'AllowedData (todos os dados):',
+        JSON.stringify(allowedData, null, 2)
+      );
+    }
+
     // Buscar configuração existente
     let workConfig = await prisma.workConfiguration.findFirst();
+    console.log(
+      'Configuração existente:',
+      workConfig ? 'Encontrada' : 'Não encontrada'
+    );
 
     if (!workConfig) {
-      // Se não existe, criar configuração padrão com os dados recebidos (TODAS as configurações)
-      workConfig = await prisma.workConfiguration.create({
-        data: {
-          hoursPerDay: req.body.hoursPerDay || 8.0,
-          daysPerMonth: req.body.daysPerMonth || 22.0,
-          hourlyRate: req.body.hourlyRate || 25.0,
-          highCostAlertThreshold: req.body.highCostAlertThreshold || 50.0,
-          currencySymbol: req.body.currencySymbol || 'R$',
-          enableCostAlerts: req.body.enableCostAlerts ?? true,
-          enablePriceAlerts: req.body.enablePriceAlerts ?? true,
-          defaultMarginPercentage: req.body.defaultMarginPercentage || 60.0,
-          priceIncreaseAlertThreshold:
-            req.body.priceIncreaseAlertThreshold || 20.0,
-          businessName: req.body.businessName || 'Minha Confeitaria',
-          // Configurações de dias da semana
-          workMonday: req.body.workMonday ?? true,
-          workTuesday: req.body.workTuesday ?? true,
-          workWednesday: req.body.workWednesday ?? true,
-          workThursday: req.body.workThursday ?? true,
-          workFriday: req.body.workFriday ?? true,
-          workSaturday: req.body.workSaturday ?? false,
-          workSunday: req.body.workSunday ?? false,
-          // Campos calculados (se fornecidos)
-          annualWorkingDays: req.body.annualWorkingDays,
-          annualWorkingHours: req.body.annualWorkingHours,
-          monthlyWorkingHours: req.body.monthlyWorkingHours,
-        },
-      });
+      // Se não existe, criar configuração padrão com os dados recebidos
+      if (isAdmin) {
+        // Admin pode criar com todas as configurações
+        workConfig = await prisma.workConfiguration.create({
+          data: {
+            hoursPerDay: allowedData.hoursPerDay || 8.0,
+            daysPerMonth: allowedData.daysPerMonth || 22.0,
+            hourlyRate: allowedData.hourlyRate || 25.0,
+            highCostAlertThreshold: allowedData.highCostAlertThreshold || 50.0,
+            currencySymbol: allowedData.currencySymbol || 'R$',
+            enableCostAlerts: allowedData.enableCostAlerts ?? true,
+            enablePriceAlerts: allowedData.enablePriceAlerts ?? true,
+            defaultMarginPercentage:
+              allowedData.defaultMarginPercentage || 60.0,
+            priceIncreaseAlertThreshold:
+              allowedData.priceIncreaseAlertThreshold || 20.0,
+            businessName: allowedData.businessName || 'Minha Confeitaria',
+            // Configurações de dias da semana
+            workMonday: allowedData.workMonday ?? true,
+            workTuesday: allowedData.workTuesday ?? true,
+            workWednesday: allowedData.workWednesday ?? true,
+            workThursday: allowedData.workThursday ?? true,
+            workFriday: allowedData.workFriday ?? true,
+            workSaturday: allowedData.workSaturday ?? false,
+            workSunday: allowedData.workSunday ?? false,
+            // Campos calculados (se fornecidos)
+            annualWorkingDays: allowedData.annualWorkingDays,
+            annualWorkingHours: allowedData.annualWorkingHours,
+            monthlyWorkingHours: allowedData.monthlyWorkingHours,
+          },
+        });
+      } else {
+        // Usuário não-admin: retornar erro se tentar criar configuração
+        console.log('Usuário não-admin tentando criar configuração - negado');
+        return res.status(403).json({
+          message:
+            'Apenas administradores podem criar configurações do sistema',
+        });
+      }
     } else {
       // Atualizar configuração existente
       workConfig = await prisma.workConfiguration.update({
         where: { id: workConfig.id },
         data: {
-          ...(req.body.hoursPerDay !== undefined && {
-            hoursPerDay: req.body.hoursPerDay,
+          ...(allowedData.hoursPerDay !== undefined && {
+            hoursPerDay: allowedData.hoursPerDay,
           }),
-          ...(req.body.daysPerMonth !== undefined && {
-            daysPerMonth: req.body.daysPerMonth,
+          ...(allowedData.daysPerMonth !== undefined && {
+            daysPerMonth: allowedData.daysPerMonth,
           }),
-          ...(req.body.hourlyRate !== undefined && {
-            hourlyRate: req.body.hourlyRate,
+          ...(allowedData.hourlyRate !== undefined && {
+            hourlyRate: allowedData.hourlyRate,
           }),
-          ...(req.body.highCostAlertThreshold !== undefined && {
-            highCostAlertThreshold: req.body.highCostAlertThreshold,
+          ...(allowedData.highCostAlertThreshold !== undefined && {
+            highCostAlertThreshold: allowedData.highCostAlertThreshold,
           }),
-          ...(req.body.currencySymbol !== undefined && {
-            currencySymbol: req.body.currencySymbol,
+          ...(allowedData.currencySymbol !== undefined && {
+            currencySymbol: allowedData.currencySymbol,
           }),
-          ...(req.body.enableCostAlerts !== undefined && {
-            enableCostAlerts: req.body.enableCostAlerts,
+          ...(allowedData.enableCostAlerts !== undefined && {
+            enableCostAlerts: allowedData.enableCostAlerts,
           }),
-          ...(req.body.enablePriceAlerts !== undefined && {
-            enablePriceAlerts: req.body.enablePriceAlerts,
+          ...(allowedData.enablePriceAlerts !== undefined && {
+            enablePriceAlerts: allowedData.enablePriceAlerts,
           }),
-          ...(req.body.defaultMarginPercentage !== undefined && {
-            defaultMarginPercentage: req.body.defaultMarginPercentage,
+          ...(allowedData.defaultMarginPercentage !== undefined && {
+            defaultMarginPercentage: allowedData.defaultMarginPercentage,
           }),
-          ...(req.body.priceIncreaseAlertThreshold !== undefined && {
-            priceIncreaseAlertThreshold: req.body.priceIncreaseAlertThreshold,
+          ...(allowedData.priceIncreaseAlertThreshold !== undefined && {
+            priceIncreaseAlertThreshold:
+              allowedData.priceIncreaseAlertThreshold,
           }),
-          ...(req.body.autoCalculateMargins !== undefined && {
-            autoCalculateMargins: req.body.autoCalculateMargins,
+          ...(allowedData.autoCalculateMargins !== undefined && {
+            autoCalculateMargins: allowedData.autoCalculateMargins,
           }),
-          ...(req.body.businessName !== undefined && {
-            businessName: req.body.businessName,
+          ...(allowedData.businessName !== undefined && {
+            businessName: allowedData.businessName,
           }),
           // Configurações de dias da semana
-          ...(req.body.workMonday !== undefined && {
-            workMonday: req.body.workMonday,
+          ...(allowedData.workMonday !== undefined && {
+            workMonday: allowedData.workMonday,
           }),
-          ...(req.body.workTuesday !== undefined && {
-            workTuesday: req.body.workTuesday,
+          ...(allowedData.workTuesday !== undefined && {
+            workTuesday: allowedData.workTuesday,
           }),
-          ...(req.body.workWednesday !== undefined && {
-            workWednesday: req.body.workWednesday,
+          ...(allowedData.workWednesday !== undefined && {
+            workWednesday: allowedData.workWednesday,
           }),
-          ...(req.body.workThursday !== undefined && {
-            workThursday: req.body.workThursday,
+          ...(allowedData.workThursday !== undefined && {
+            workThursday: allowedData.workThursday,
           }),
-          ...(req.body.workFriday !== undefined && {
-            workFriday: req.body.workFriday,
+          ...(allowedData.workFriday !== undefined && {
+            workFriday: allowedData.workFriday,
           }),
-          ...(req.body.workSaturday !== undefined && {
-            workSaturday: req.body.workSaturday,
+          ...(allowedData.workSaturday !== undefined && {
+            workSaturday: allowedData.workSaturday,
           }),
-          ...(req.body.workSunday !== undefined && {
-            workSunday: req.body.workSunday,
+          ...(allowedData.workSunday !== undefined && {
+            workSunday: allowedData.workSunday,
           }),
           // Campos calculados
-          ...(req.body.annualWorkingDays !== undefined && {
-            annualWorkingDays: req.body.annualWorkingDays,
+          ...(allowedData.annualWorkingDays !== undefined && {
+            annualWorkingDays: allowedData.annualWorkingDays,
           }),
-          ...(req.body.annualWorkingHours !== undefined && {
-            annualWorkingHours: req.body.annualWorkingHours,
+          ...(allowedData.annualWorkingHours !== undefined && {
+            annualWorkingHours: allowedData.annualWorkingHours,
           }),
-          ...(req.body.monthlyWorkingHours !== undefined && {
-            monthlyWorkingHours: req.body.monthlyWorkingHours,
+          ...(allowedData.monthlyWorkingHours !== undefined && {
+            monthlyWorkingHours: allowedData.monthlyWorkingHours,
           }),
         },
       });
@@ -237,8 +299,15 @@ router.put('/', isAuthenticated, async (req, res) => {
       monthlyWorkingHours: workConfig.monthlyWorkingHours,
     };
 
+    console.log(
+      'Configuração final salva:',
+      JSON.stringify(systemSettings, null, 2)
+    );
+    console.log('=== FIM PUT /api/settings ===');
+
     res.json(systemSettings);
   } catch (error) {
+    console.error('=== ERRO PUT /api/settings ===');
     console.error('Erro ao salvar configurações:', error);
     res.status(500).json({ message: 'Erro ao salvar configurações' });
   }

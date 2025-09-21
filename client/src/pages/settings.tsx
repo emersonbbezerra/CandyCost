@@ -1,3 +1,4 @@
+import { ConfirmationDialog } from "@/components/confirmation-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -5,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorToast, successToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useCostInvalidation } from "@/hooks/useCostInvalidation";
@@ -23,6 +25,7 @@ import {
   Clock,
   DollarSign,
   Info,
+  Loader2,
   Percent,
   Settings as SettingsIcon,
   TrendingUp
@@ -73,6 +76,13 @@ export default function Settings() {
   // Estado para o campo de limite de custo formatado
   const [costThresholdDisplayValue, setCostThresholdDisplayValue] = useState("50,00");
 
+  // Estados para controlar os modais de confirmação de reset
+  const [showResetDialog, setShowResetDialog] = useState(false);
+  const [showResetWorkConfigDialog, setShowResetWorkConfigDialog] = useState(false);
+
+  // Estado para controlar a aba ativa
+  const [activeTab, setActiveTab] = useState("general");
+
   // Funções auxiliares para formatação monetária
   const formatCurrency = (value: string) => {
     // Remove tudo que não for dígito
@@ -122,6 +132,13 @@ export default function Settings() {
   // Verificar se o usuário é admin para determinar quais configurações podem ser alteradas
   const isAdmin = user?.role === 'admin';
 
+  // Debug: Log para verificar role do usuário
+  console.log('=== DEBUG USER ===');
+  console.log('User object:', user);
+  console.log('User role:', user?.role);
+  console.log('Is admin?', isAdmin);
+  console.log('================');
+
   // Calcular estatísticas de trabalho em tempo real
   const workingDaysCalculation = useMemo(() => {
     const workingDaysConfig: WorkingDaysConfig = {
@@ -158,18 +175,29 @@ export default function Settings() {
     }
   });
 
-  // Atualizar configurações quando dados carregarem (apenas uma vez por carregamento inicial)
+  // Atualizar configurações quando dados carregarem
   useEffect(() => {
-    if (currentSettings && !isLoading && !dataLoaded) {
+    if (currentSettings && !isLoading) {
+      console.log('🔄 ===== CARREGANDO SETTINGS =====');
+      console.log('📊 Dados recebidos do backend:', JSON.stringify(currentSettings, null, 2));
+      console.log('📊 Estado atual (antes):', JSON.stringify(settings, null, 2));
+
       setSettings(currentSettings);
+
+      console.log('📊 Novo estado definido');
+
       // Sincronizar o campo formatado
       setCostThresholdDisplayValue(currentSettings.highCostAlertThreshold.toLocaleString('pt-BR', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
       }));
-      setDataLoaded(true);
+      if (!dataLoaded) {
+        setDataLoaded(true);
+        console.log('✅ DataLoaded definido como true');
+      }
+      console.log('🔄 ===== FIM CARREGANDO SETTINGS =====');
     }
-  }, [currentSettings, isLoading, dataLoaded]);  // Atualizar configuração de trabalho quando carregar
+  }, [currentSettings, isLoading]);  // Removido dataLoaded da dependência para permitir atualizações  // Atualizar configuração de trabalho quando carregar
   useEffect(() => {
     if (currentWorkConfig && !isLoadingWorkConfig) {
       setWorkConfig(currentWorkConfig);
@@ -178,7 +206,81 @@ export default function Settings() {
 
   const saveAllConfigurationsMutation = useMutation({
     mutationFn: async () => {
-      // Validar configuração de trabalho primeiro
+      console.log('=== INÍCIO SAVE SETTINGS ===');
+      console.log('Settings atuais:', settings);
+
+      // Preparar dados das configurações gerais
+      let settingsEndpoint = "/api/settings";
+      let settingsToSend = settings;
+
+      if (!isAdmin) {
+        // Usuário comum só pode alterar configurações pessoais
+        settingsToSend = {
+          enablePriceAlerts: settings.enablePriceAlerts,
+          enableCostAlerts: settings.enableCostAlerts
+        } as SystemSettings;
+      }
+
+      console.log('Endpoint:', settingsEndpoint);
+      console.log('=== DEBUG SETTINGS ===');
+      console.log('Settings para enviar:', JSON.stringify(settingsToSend, null, 2));
+      console.log('É admin?', isAdmin);
+      console.log('======================');
+
+      // TESTE: Aguardar um momento antes de fazer o request
+      await new Promise(resolve => setTimeout(resolve, 500));
+
+      // Salvar APENAS as configurações gerais (sem workConfig)
+      const response = await apiRequest("PUT", settingsEndpoint, settingsToSend);
+      const savedData = await response.json();
+      console.log('Settings salvos:', savedData);
+
+      console.log('=== FIM SAVE SETTINGS ===');
+      return { settings: savedData };
+    },
+    onSuccess: (data) => {
+      console.log('💾 onSuccess - Dados retornados pelo backend:', data);
+
+      // Atualizar estados locais
+      console.log('📝 Atualizando estado local settings:', data.settings);
+      setSettings(data.settings);
+
+      // Invalidar queries gerais
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+
+      // Forçar recarregamento das configurações com refetch
+      console.log('🔄 Invalidando e forçando refetch das configurações...');
+      queryClient.invalidateQueries({
+        queryKey: ["/api/settings"],
+        refetchType: 'all'
+      });
+
+      // Fazer refetch manual das configurações para garantir
+      queryClient.refetchQueries({
+        queryKey: ["/api/settings"]
+      });
+
+      successToast(
+        "Configurações Atualizadas",
+        "As alterações foram salvas com sucesso!"
+      );
+    },
+    onError: (error: any) => {
+      errorToast(
+        "Erro ao Salvar",
+        error.message || "Não foi possível salvar as configurações. Tente novamente."
+      );
+    }
+  });
+
+  // Mutação separada para salvar apenas a configuração de trabalho
+  const saveWorkConfigurationMutation = useMutation({
+    mutationFn: async () => {
+      console.log('=== INÍCIO SAVE WORK CONFIG ===');
+      console.log('WorkConfig atual:', workConfig);
+
+      // Verificar validação dos dias da semana
       if (!validateWorkingDaysConfig({
         workMonday: workConfig.workMonday,
         workTuesday: workConfig.workTuesday,
@@ -192,21 +294,6 @@ export default function Settings() {
         throw new Error('Pelo menos um dia da semana deve estar selecionado como dia de trabalho');
       }
 
-      // Preparar dados das configurações gerais
-      let settingsEndpoint = "/api/settings/personal";
-      let settingsToSend = settings;
-
-      if (isAdmin) {
-        // Admin pode alterar todas as configurações
-        settingsEndpoint = "/api/settings";
-      } else {
-        // Usuário comum só pode alterar configurações pessoais
-        settingsToSend = {
-          enablePriceAlerts: settings.enablePriceAlerts,
-          enableCostAlerts: settings.enableCostAlerts
-        } as SystemSettings;
-      }
-
       // Preparar dados da configuração de trabalho
       const { id, createdAt, updatedAt, workDaysPerWeek, weeksPerMonth, annualWorkingDays, annualWorkingHours, monthlyWorkingHours, ...configData } = workConfig as any;
       const cleanWorkConfigData = {
@@ -214,60 +301,52 @@ export default function Settings() {
         hoursPerDay: parseFloat(configData.hoursPerDay) || 8
       };
 
-      // Salvar configurações gerais
-      const settingsResponse = await apiRequest("PUT", settingsEndpoint, settingsToSend);
-      const savedSettings = await settingsResponse.json();
+      console.log('Dados para enviar (workConfig):', cleanWorkConfigData);
 
-      // Salvar configuração de trabalho (apenas para admins)
-      let savedWorkConfig = workConfig;
-      if (isAdmin) {
-        const workConfigResponse = await apiRequest("PUT", "/api/work-config/work-configuration", cleanWorkConfigData);
-        savedWorkConfig = await workConfigResponse.json();
-      }
+      // Salvar configuração de trabalho
+      const workConfigResponse = await apiRequest("PUT", "/api/work-config/work-configuration", cleanWorkConfigData);
+      const savedWorkConfig = await workConfigResponse.json();
+      console.log('WorkConfig salvo:', savedWorkConfig);
 
-      return { settings: savedSettings, workConfig: savedWorkConfig };
+      console.log('=== FIM SAVE WORK CONFIG ===');
+      return savedWorkConfig;
     },
-    onSuccess: (data) => {
-      // Atualizar estados locais
-      setSettings(data.settings);
-      if (isAdmin) {
-        setWorkConfig(data.workConfig);
+    onSuccess: (savedWorkConfig) => {
+      console.log('💾 Work Config salvo com sucesso:', savedWorkConfig);
 
-        // Invalidar cache de configuração de trabalho
-        costInvalidation.invalidateOnWorkConfigChange();
-        queryClient.invalidateQueries({
-          queryKey: ["/api/work-config/work-configuration"],
-          exact: true,
-          refetchType: 'active'
-        });
-      }
+      // Atualizar estado local
+      setWorkConfig(savedWorkConfig);
 
-      // Invalidar queries gerais
+      // Invalidar cache de configuração de trabalho
+      costInvalidation.invalidateOnWorkConfigChange();
+      queryClient.invalidateQueries({
+        queryKey: ["/api/work-config/work-configuration"],
+        exact: true,
+        refetchType: 'active'
+      });
+
+      // Invalidar queries relacionadas
       queryClient.invalidateQueries({ queryKey: ["/api/dashboard"] });
-      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-
-      // Forçar recarregamento das configurações após um breve delay
-      setTimeout(() => {
-        queryClient.invalidateQueries({ queryKey: ["/api/settings"] });
-      }, 500);
 
       successToast(
-        "Configurações Salvas",
-        isAdmin
-          ? "Todas as configurações do sistema e de trabalho foram atualizadas com sucesso!"
-          : "Suas preferências pessoais foram atualizadas!"
+        "Jornada de Trabalho Atualizada",
+        "As alterações foram salvas com sucesso!"
       );
     },
     onError: (error: any) => {
       errorToast(
-        "Erro ao Salvar",
-        error.message || "Não foi possível salvar as configurações. Tente novamente."
+        "Erro ao Salvar Configuração de Trabalho",
+        error.message || "Não foi possível salvar a configuração de trabalho. Tente novamente."
       );
     }
   });
 
   const handleSaveAll = () => {
     saveAllConfigurationsMutation.mutate();
+  };
+
+  const handleSaveWorkConfig = () => {
+    saveWorkConfigurationMutation.mutate();
   };
 
   // Função para alterar dias da semana
@@ -279,24 +358,75 @@ export default function Settings() {
   };
 
   const handleReset = () => {
-    setSettings(defaultSettings);
-    setWorkConfig({
-      workDaysPerWeek: 5, // compatibilidade
-      hoursPerDay: "8.00",
-      weeksPerMonth: "4.0", // compatibilidade
-      // Configuração padrão: seg-sex
-      workMonday: true,
-      workTuesday: true,
-      workWednesday: true,
-      workThursday: true,
-      workFriday: true,
-      workSaturday: false,
-      workSunday: false,
-    });
-    successToast(
-      "Configurações Resetadas",
-      "Todas as configurações foram restauradas para os valores padrão."
-    );
+    setShowResetDialog(true);
+  };
+
+  const handleResetWorkConfig = () => {
+    setShowResetWorkConfigDialog(true);
+  };
+
+  const confirmReset = async () => {
+    try {
+      // Resetar APENAS as configurações gerais (não as de trabalho)
+      setSettings(defaultSettings);
+
+      // Resetar também o campo formatado de limite de custo
+      setCostThresholdDisplayValue(defaultSettings.highCostAlertThreshold.toLocaleString('pt-BR', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }));
+
+      // Salvar as configurações resetadas automaticamente
+      await saveAllConfigurationsMutation.mutateAsync();
+
+      successToast(
+        "Configurações Restauradas",
+        "Todas as configurações gerais foram restauradas aos valores padrão e salvas!"
+      );
+    } catch (error) {
+      errorToast(
+        "Erro ao Resetar",
+        "Não foi possível resetar e salvar as configurações. Tente novamente."
+      );
+    } finally {
+      setShowResetDialog(false);
+    }
+  };
+
+  const confirmResetWorkConfig = async () => {
+    try {
+      // Resetar APENAS as configurações de trabalho
+      const defaultWorkConfig = {
+        workDaysPerWeek: 5, // compatibilidade
+        hoursPerDay: "8.00",
+        weeksPerMonth: "4.0", // compatibilidade
+        // Configuração padrão: seg-sex
+        workMonday: true,
+        workTuesday: true,
+        workWednesday: true,
+        workThursday: true,
+        workFriday: true,
+        workSaturday: false,
+        workSunday: false,
+      };
+
+      setWorkConfig(defaultWorkConfig);
+
+      // Salvar a configuração de trabalho resetada automaticamente
+      await saveWorkConfigurationMutation.mutateAsync();
+
+      successToast(
+        "Jornada de Trabalho Restaurada",
+        "Sua jornada de trabalho foi restaurada aos valores padrão e salva!"
+      );
+    } catch (error) {
+      errorToast(
+        "Erro ao Resetar",
+        "Não foi possível resetar e salvar a configuração de trabalho. Tente novamente."
+      );
+    } finally {
+      setShowResetWorkConfigDialog(false);
+    }
   };
 
   if (isLoading || isLoadingWorkConfig) {
@@ -316,349 +446,440 @@ export default function Settings() {
       <div className="mb-5">
         <h2 className="text-3xl font-bold text-gray-900 flex items-center">
           <SettingsIcon className="w-8 h-8 mr-3 text-blue-600" />
-          {isAdmin ? 'Configurações do Sistema' : 'Minhas Preferências'}
+          Configurações
         </h2>
         <p className="text-gray-600 mt-2">
           {isAdmin
-            ? 'Configure todas as definições do sistema para sua confeitaria'
-            : 'Personalize suas preferências de notificações'
+            ? 'Gerencie todas as configurações e parâmetros do seu negócio de confeitaria'
+            : 'Visualize as configurações do sistema (algumas alterações requerem permissão de administrador)'
           }
         </p>
         {!isAdmin && (
           <Alert className="mt-4">
             <Info className="h-4 w-4" />
             <AlertDescription>
-              Algumas configurações são restritas a administradores. Entre em contato com seu administrador para alterações no sistema.
+              <strong>Acesso limitado:</strong> Apenas administradores podem fazer alterações críticas no sistema.
             </AlertDescription>
           </Alert>
         )}
       </div>
 
-      <div className="space-y-6">
-        {/* Configurações Gerais */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center">
-              <Info className="w-5 h-5 mr-2 text-blue-600" />
-              Informações Gerais
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="businessName">Nome da Empresa</Label>
-                <Input
-                  id="businessName"
-                  value={settings.businessName}
-                  onChange={(e) => setSettings({ ...settings, businessName: e.target.value })}
-                  placeholder="Ex: Doces da Maria"
-                  disabled={!isAdmin}
-                />
-              </div>
-              <div>
-                <Label htmlFor="currencySymbol">Símbolo da Moeda</Label>
-                <Select
-                  value={settings.currencySymbol}
-                  onValueChange={(value) => setSettings({ ...settings, currencySymbol: value })}
-                  disabled={!isAdmin}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-[200px] overflow-y-auto">
-                    <SelectItem value="R$">R$ (Real)</SelectItem>
-                    <SelectItem value="$">$ (Dólar)</SelectItem>
-                    <SelectItem value="€">€ (Euro)</SelectItem>
-                    <SelectItem value="£">£ (Libra)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      {/* Sistema de Abas para Configurações */}
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+        <TabsList className="grid w-full grid-cols-2">
+          <TabsTrigger value="general" className="flex items-center space-x-2">
+            <SettingsIcon className="h-4 w-4" />
+            <span>Configurações Gerais</span>
+          </TabsTrigger>
+          <TabsTrigger value="work" className="flex items-center space-x-2">
+            <Clock className="h-4 w-4" />
+            <span>Horários de Trabalho</span>
+          </TabsTrigger>
+        </TabsList>
 
-        {/* Configurações de Cálculo */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center">
-              <Calculator className="w-5 h-5 mr-2 text-green-600" />
-              Cálculos de Preço
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <Label htmlFor="defaultMargin">Margem Padrão (%)</Label>
-              <div className="flex items-center space-x-2">
-                <Input
-                  id="defaultMargin"
-                  type="number"
-                  min="0"
-                  max="500"
-                  value={settings.defaultMarginPercentage}
-                  onChange={(e) => setSettings({ ...settings, defaultMarginPercentage: parseInt(e.target.value) || 0 })}
-                  onFocus={e => e.target.select()}
-                  disabled={!isAdmin}
-                />
-                <Percent className="w-4 h-4 text-gray-500" />
-              </div>
-              <p className="text-xs text-gray-500 mt-1">
-                Margem aplicada automaticamente em novos produtos
+        {/* Aba: Configurações Gerais do Sistema */}
+        <TabsContent value="general" className="space-y-6">
+          {/* Configurações Gerais */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center">
+                <Info className="w-5 h-5 mr-2 text-blue-600" />
+                Informações da Empresa
+              </CardTitle>
+              <p className="text-sm text-gray-600 mt-2">
+                Dados básicos da sua confeitaria e formatação de valores
               </p>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Configurações de Trabalho */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center">
-              <Clock className="w-5 h-5 mr-2 text-purple-600" />
-              Configuração de Trabalho
-            </CardTitle>
-            <p className="text-sm text-gray-600">
-              Configure os dias da semana que você trabalha e as horas por dia para um cálculo preciso dos custos fixos
-            </p>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            {/* Seleção de dias da semana */}
-            <div>
-              <Label className="text-base font-medium mb-3 block">Dias da Semana que Trabalha</Label>
-              <div className="grid grid-cols-7 gap-3">
-                {[
-                  { key: 'workMonday' as const, label: getDayAbbreviation('workMonday'), fullName: 'Segunda-feira' },
-                  { key: 'workTuesday' as const, label: getDayAbbreviation('workTuesday'), fullName: 'Terça-feira' },
-                  { key: 'workWednesday' as const, label: getDayAbbreviation('workWednesday'), fullName: 'Quarta-feira' },
-                  { key: 'workThursday' as const, label: getDayAbbreviation('workThursday'), fullName: 'Quinta-feira' },
-                  { key: 'workFriday' as const, label: getDayAbbreviation('workFriday'), fullName: 'Sexta-feira' },
-                  { key: 'workSaturday' as const, label: getDayAbbreviation('workSaturday'), fullName: 'Sábado' },
-                  { key: 'workSunday' as const, label: getDayAbbreviation('workSunday'), fullName: 'Domingo' }
-                ].map(day => (
-                  <div key={day.key} className="flex flex-col items-center">
-                    <div className="mb-2">
-                      <Switch
-                        checked={workConfig[day.key]}
-                        onCheckedChange={(checked) => handleWorkingDayChange(day.key, checked)}
-                        disabled={!isAdmin}
-                      />
-                    </div>
-                    <span className="text-xs text-center font-medium">{day.label}</span>
-                    <span className="text-xs text-gray-500 text-center">{day.fullName}</span>
-                  </div>
-                ))}
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="businessName">Nome da Empresa</Label>
+                  <Input
+                    id="businessName"
+                    value={settings.businessName}
+                    onChange={(e) => setSettings({ ...settings, businessName: e.target.value })}
+                    placeholder="Ex: Doces da Maria"
+                    disabled={!isAdmin}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="currencySymbol">Símbolo da Moeda</Label>
+                  <Select
+                    value={settings.currencySymbol}
+                    onValueChange={(value) => setSettings({ ...settings, currencySymbol: value })}
+                    disabled={!isAdmin}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-[200px] overflow-y-auto">
+                      <SelectItem value="R$">R$ (Real)</SelectItem>
+                      <SelectItem value="$">$ (Dólar)</SelectItem>
+                      <SelectItem value="€">€ (Euro)</SelectItem>
+                      <SelectItem value="£">£ (Libra)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-              <p className="text-xs text-gray-600 mt-2">
-                Selecione todos os dias da semana em que você trabalha na confeitaria
-              </p>
-            </div>
+            </CardContent>
+          </Card>
 
-            {/* Horas por dia */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Configurações de Cálculo */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center">
+                <Calculator className="w-5 h-5 mr-2 text-green-600" />
+                Configurações de Precificação
+              </CardTitle>
+              <p className="text-sm text-gray-600 mt-2">
+                Definições padrão para cálculo de preços de produtos
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-4">
               <div>
-                <Label htmlFor="hoursPerDay">Horas Trabalhadas por Dia</Label>
+                <Label htmlFor="defaultMargin">Margem Padrão (%)</Label>
                 <div className="flex items-center space-x-2">
                   <Input
-                    id="hoursPerDay"
+                    id="defaultMargin"
                     type="number"
-                    min="0.5"
-                    max="24"
-                    step="0.5"
-                    value={workConfig.hoursPerDay}
-                    onChange={(e) => setWorkConfig(prev => ({ ...prev, hoursPerDay: e.target.value }))}
+                    min="0"
+                    max="500"
+                    value={settings.defaultMarginPercentage}
+                    onChange={(e) => setSettings({ ...settings, defaultMarginPercentage: parseInt(e.target.value) || 0 })}
                     onFocus={e => e.target.select()}
                     disabled={!isAdmin}
                   />
-                  <Clock className="w-4 h-4 text-gray-500" />
+                  <Percent className="w-4 h-4 text-gray-500" />
                 </div>
                 <p className="text-xs text-gray-500 mt-1">
-                  Número de horas trabalhadas por dia
+                  Margem aplicada automaticamente em novos produtos
                 </p>
               </div>
-            </div>
+            </CardContent>
+          </Card>
 
-            {/* Resumo dos Cálculos */}
-            <div className="bg-blue-50 p-4 rounded-lg">
-              <div className="flex items-center space-x-2 mb-3">
-                <Info className="w-4 h-4 text-blue-600" />
-                <span className="text-sm font-medium text-blue-800">Resumo dos Cálculos Anuais</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-blue-700">Dias de trabalho por ano:</span>
-                  <span className="font-semibold text-blue-800">{workingDaysCalculation.annualWorkingDays} dias</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-blue-700">Horas de trabalho por ano:</span>
-                  <span className="font-semibold text-blue-800">{workingDaysCalculation.annualWorkingHours.toFixed(0)} horas</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-blue-700">Média de horas por mês:</span>
-                  <span className="font-semibold text-blue-800">{workingDaysCalculation.monthlyWorkingHours.toFixed(1)} horas</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-blue-700">Média de dias por mês:</span>
-                  <span className="font-semibold text-blue-800">{workingDaysCalculation.averageWorkingDaysPerMonth.toFixed(1)} dias</span>
-                </div>
-              </div>
-              <p className="text-xs text-blue-600 mt-2">
-                Estes valores são usados para calcular o custo fixo por hora de trabalho com máxima precisão
+          {/* Configurações de Alertas */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center">
+                <Bell className="w-5 h-5 mr-2 text-orange-600" />
+                Notificações e Alertas
+              </CardTitle>
+              <p className="text-sm text-gray-600 mt-2">
+                Configure alertas automáticos para monitoramento de custos e preços
               </p>
-            </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="space-y-4">
+                  <div className="flex items-center space-x-3">
+                    <Switch
+                      id="priceAlerts"
+                      checked={settings.enablePriceAlerts}
+                      onCheckedChange={(checked) => setSettings({ ...settings, enablePriceAlerts: checked })}
+                    />
+                    <Label htmlFor="priceAlerts">Alertas de aumento de preço</Label>
+                  </div>
 
-            {/* Validação */}
-            {!validateWorkingDaysConfig({
-              workMonday: workConfig.workMonday,
-              workTuesday: workConfig.workTuesday,
-              workWednesday: workConfig.workWednesday,
-              workThursday: workConfig.workThursday,
-              workFriday: workConfig.workFriday,
-              workSaturday: workConfig.workSaturday,
-              workSunday: workConfig.workSunday,
-              hoursPerDay: parseFloat(workConfig.hoursPerDay) || 8
-            }) && (
-                <Alert className="mt-4">
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertDescription>
-                    Você deve selecionar pelo menos um dia da semana como dia de trabalho.
-                  </AlertDescription>
-                </Alert>
+                  {settings.enablePriceAlerts && (
+                    <div>
+                      <Label htmlFor="priceThreshold">Limite de aumento (%)</Label>
+                      <div className="flex items-center space-x-2">
+                        <Input
+                          id="priceThreshold"
+                          type="number"
+                          min="1"
+                          max="100"
+                          value={settings.priceIncreaseAlertThreshold}
+                          onChange={(e) => setSettings({ ...settings, priceIncreaseAlertThreshold: parseInt(e.target.value) || 0 })}
+                          onFocus={e => e.target.select()}
+                          disabled={!isAdmin}
+                        />
+                        <TrendingUp className="w-4 h-4 text-gray-500" />
+                      </div>
+                      <p className="text-xs text-gray-500 mt-1">
+                        Alertar quando preço aumentar mais que este percentual
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-4">
+                  <div className="flex items-center space-x-3">
+                    <Switch
+                      id="costAlerts"
+                      checked={settings.enableCostAlerts}
+                      onCheckedChange={(checked) => setSettings({ ...settings, enableCostAlerts: checked })}
+                    />
+                    <Label htmlFor="costAlerts">Alertas de custo elevado</Label>
+                  </div>
+
+                  {settings.enableCostAlerts && (
+                    <div>
+                      <Label htmlFor="costThreshold">Limite de custo ({settings.currencySymbol})</Label>
+                      <div className="flex items-center space-x-2">
+                        <Input
+                          id="costThreshold"
+                          type="text"
+                          value={costThresholdDisplayValue}
+                          onChange={(e) => {
+                            const formattedValue = formatCurrency(e.target.value);
+                            setCostThresholdDisplayValue(formattedValue);
+                            // Atualizar o valor numérico no settings
+                            const numericValue = parseCurrencyToNumber(formattedValue);
+                            setSettings({ ...settings, highCostAlertThreshold: numericValue });
+                          }}
+                          onFocus={e => e.target.select()}
+                          onKeyDown={(e) => {
+                            // Permitir apenas números e teclas de controle
+                            const allowedKeys = [
+                              'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight',
+                              'Home', 'End', 'Tab', 'Enter'
+                            ];
+
+                            if (!allowedKeys.includes(e.key) &&
+                              !/[0-9]/.test(e.key)) {
+                              e.preventDefault();
+                            }
+                          }}
+                          placeholder="0,00"
+                          disabled={!isAdmin}
+                        />
+                        <DollarSign className="w-4 h-4 text-gray-500" />
+                      </div>
+                      <p className="text-xs text-gray-500 mt-1">
+                        Alertar quando custo por unidade for maior que este valor
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Informações Importantes */}
+          <Alert>
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>
+              <strong>Informações importantes:</strong> Alterações nas configurações gerais afetam todo o sistema.
+              A margem padrão será aplicada apenas a produtos criados após o salvamento.
+            </AlertDescription>
+          </Alert>
+
+          {/* Botões de Ação */}
+          <div className="flex justify-start gap-4 pt-6">
+            <Button
+              onClick={handleSaveAll}
+              disabled={saveAllConfigurationsMutation.isPending || (!isAdmin ? false : !validateWorkingDaysConfig({
+                workMonday: workConfig.workMonday,
+                workTuesday: workConfig.workTuesday,
+                workWednesday: workConfig.workWednesday,
+                workThursday: workConfig.workThursday,
+                workFriday: workConfig.workFriday,
+                workSaturday: workConfig.workSaturday,
+                workSunday: workConfig.workSunday,
+                hoursPerDay: parseFloat(workConfig.hoursPerDay) || 8
+              }))}
+              className="min-w-32"
+            >
+              {saveAllConfigurationsMutation.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Salvando...
+                </>
+              ) : (
+                "Salvar Configurações"
               )}
+            </Button>
 
-          </CardContent>
-        </Card>
+            <Button
+              variant="outline"
+              onClick={handleReset}
+              disabled={saveAllConfigurationsMutation.isPending || !isAdmin}
+            >
+              Restaurar Padrões
+            </Button>
+          </div>
+        </TabsContent>
 
-        {/* Configurações de Alertas */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center">
-              <Bell className="w-5 h-5 mr-2 text-orange-600" />
-              Sistema de Alertas
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-4">
-                <div className="flex items-center space-x-3">
-                  <Switch
-                    id="priceAlerts"
-                    checked={settings.enablePriceAlerts}
-                    onCheckedChange={(checked) => setSettings({ ...settings, enablePriceAlerts: checked })}
-                  />
-                  <Label htmlFor="priceAlerts">Alertas de aumento de preço</Label>
-                </div>
-
-                {settings.enablePriceAlerts && (
-                  <div>
-                    <Label htmlFor="priceThreshold">Limite de aumento (%)</Label>
-                    <div className="flex items-center space-x-2">
-                      <Input
-                        id="priceThreshold"
-                        type="number"
-                        min="1"
-                        max="100"
-                        value={settings.priceIncreaseAlertThreshold}
-                        onChange={(e) => setSettings({ ...settings, priceIncreaseAlertThreshold: parseInt(e.target.value) || 0 })}
-                        onFocus={e => e.target.select()}
-                        disabled={!isAdmin}
-                      />
-                      <TrendingUp className="w-4 h-4 text-gray-500" />
+        {/* Aba: Horários e Dias de Trabalho */}
+        <TabsContent value="work" className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center">
+                <Clock className="w-5 h-5 mr-2 text-purple-600" />
+                Jornada de Trabalho
+              </CardTitle>
+              <p className="text-sm text-gray-600">
+                Defina sua agenda de trabalho para cálculos precisos dos custos fixos por hora
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              {/* Seleção de dias da semana */}
+              <div>
+                <Label className="text-base font-medium mb-3 block">Dias da Semana de Funcionamento</Label>
+                <div className="grid grid-cols-7 gap-3">
+                  {[
+                    { key: 'workMonday' as const, label: getDayAbbreviation('workMonday'), fullName: 'Segunda-feira' },
+                    { key: 'workTuesday' as const, label: getDayAbbreviation('workTuesday'), fullName: 'Terça-feira' },
+                    { key: 'workWednesday' as const, label: getDayAbbreviation('workWednesday'), fullName: 'Quarta-feira' },
+                    { key: 'workThursday' as const, label: getDayAbbreviation('workThursday'), fullName: 'Quinta-feira' },
+                    { key: 'workFriday' as const, label: getDayAbbreviation('workFriday'), fullName: 'Sexta-feira' },
+                    { key: 'workSaturday' as const, label: getDayAbbreviation('workSaturday'), fullName: 'Sábado' },
+                    { key: 'workSunday' as const, label: getDayAbbreviation('workSunday'), fullName: 'Domingo' }
+                  ].map(day => (
+                    <div key={day.key} className="flex flex-col items-center">
+                      <div className="mb-2">
+                        <Switch
+                          checked={workConfig[day.key]}
+                          onCheckedChange={(checked) => handleWorkingDayChange(day.key, checked)}
+                          disabled={!isAdmin}
+                        />
+                      </div>
+                      <span className="text-xs text-center font-medium">{day.label}</span>
+                      <span className="text-xs text-gray-500 text-center">{day.fullName}</span>
                     </div>
-                    <p className="text-xs text-gray-500 mt-1">
-                      Alertar quando preço aumentar mais que este percentual
-                    </p>
-                  </div>
-                )}
+                  ))}
+                </div>
+                <p className="text-xs text-gray-600 mt-2">
+                  Marque os dias em que sua confeitaria funciona para cálculos precisos dos custos
+                </p>
               </div>
 
-              <div className="space-y-4">
-                <div className="flex items-center space-x-3">
-                  <Switch
-                    id="costAlerts"
-                    checked={settings.enableCostAlerts}
-                    onCheckedChange={(checked) => setSettings({ ...settings, enableCostAlerts: checked })}
-                  />
-                  <Label htmlFor="costAlerts">Alertas de custo elevado</Label>
-                </div>
-
-                {settings.enableCostAlerts && (
-                  <div>
-                    <Label htmlFor="costThreshold">Limite de custo ({settings.currencySymbol})</Label>
-                    <div className="flex items-center space-x-2">
-                      <Input
-                        id="costThreshold"
-                        type="text"
-                        value={costThresholdDisplayValue}
-                        onChange={(e) => {
-                          const formattedValue = formatCurrency(e.target.value);
-                          setCostThresholdDisplayValue(formattedValue);
-                          // Atualizar o valor numérico no settings
-                          const numericValue = parseCurrencyToNumber(formattedValue);
-                          setSettings({ ...settings, highCostAlertThreshold: numericValue });
-                        }}
-                        onFocus={e => e.target.select()}
-                        onKeyDown={(e) => {
-                          // Permitir apenas números e teclas de controle
-                          const allowedKeys = [
-                            'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight',
-                            'Home', 'End', 'Tab', 'Enter'
-                          ];
-
-                          if (!allowedKeys.includes(e.key) &&
-                            !/[0-9]/.test(e.key)) {
-                            e.preventDefault();
-                          }
-                        }}
-                        placeholder="0,00"
-                        disabled={!isAdmin}
-                      />
-                      <DollarSign className="w-4 h-4 text-gray-500" />
-                    </div>
-                    <p className="text-xs text-gray-500 mt-1">
-                      Alertar quando custo por unidade for maior que este valor
-                    </p>
+              {/* Horas por dia */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="hoursPerDay">Horas Trabalhadas por Dia</Label>
+                  <div className="flex items-center space-x-2">
+                    <Input
+                      id="hoursPerDay"
+                      type="number"
+                      min="0.5"
+                      max="24"
+                      step="0.5"
+                      value={workConfig.hoursPerDay}
+                      onChange={(e) => setWorkConfig(prev => ({ ...prev, hoursPerDay: e.target.value }))}
+                      onFocus={e => e.target.select()}
+                      disabled={!isAdmin}
+                    />
+                    <Clock className="w-4 h-4 text-gray-500" />
                   </div>
-                )}
+                  <p className="text-xs text-gray-500 mt-1">
+                    Número de horas trabalhadas por dia
+                  </p>
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
 
-        {/* Informações de Impacto */}
-        <Alert>
-          <AlertTriangle className="h-4 w-4" />
-          <AlertDescription>
-            <strong>Atenção:</strong> Algumas alterações podem afetar cálculos existentes.
-            A margem padrão será aplicada apenas a novos produtos criados após o salvamento.
-          </AlertDescription>
-        </Alert>
+              {/* Resumo dos Cálculos */}
+              <div className="bg-blue-50 p-4 rounded-lg">
+                <div className="flex items-center space-x-2 mb-3">
+                  <Info className="w-4 h-4 text-blue-600" />
+                  <span className="text-sm font-medium text-blue-800">Estatísticas de Trabalho Calculadas</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-blue-700">Dias de trabalho por ano:</span>
+                    <span className="font-semibold text-blue-800">{workingDaysCalculation.annualWorkingDays} dias</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-blue-700">Horas de trabalho por ano:</span>
+                    <span className="font-semibold text-blue-800">{workingDaysCalculation.annualWorkingHours.toFixed(0)} horas</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-blue-700">Média de horas por mês:</span>
+                    <span className="font-semibold text-blue-800">{workingDaysCalculation.monthlyWorkingHours.toFixed(1)} horas</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-blue-700">Média de dias por mês:</span>
+                    <span className="font-semibold text-blue-800">{workingDaysCalculation.averageWorkingDaysPerMonth.toFixed(1)} dias</span>
+                  </div>
+                </div>
+                <p className="text-xs text-blue-600 mt-2">
+                  Estas estatísticas são automaticamente utilizadas para rateio preciso dos custos fixos
+                </p>
+              </div>
 
-        {/* Botões de Ação */}
-        <div className="flex justify-between pt-6">
-          <Button
-            variant="outline"
-            onClick={handleReset}
-            disabled={saveAllConfigurationsMutation.isPending}
-          >
-            Resetar Padrões
-          </Button>
+              {/* Validação */}
+              {!validateWorkingDaysConfig({
+                workMonday: workConfig.workMonday,
+                workTuesday: workConfig.workTuesday,
+                workWednesday: workConfig.workWednesday,
+                workThursday: workConfig.workThursday,
+                workFriday: workConfig.workFriday,
+                workSaturday: workConfig.workSaturday,
+                workSunday: workConfig.workSunday,
+                hoursPerDay: parseFloat(workConfig.hoursPerDay) || 8
+              }) && (
+                  <Alert className="mt-4">
+                    <AlertTriangle className="h-4 w-4" />
+                    <AlertDescription>
+                      <strong>Configuração obrigatória:</strong> Selecione pelo menos um dia da semana de funcionamento.
+                    </AlertDescription>
+                  </Alert>
+                )}
 
-          <Button
-            onClick={handleSaveAll}
-            disabled={saveAllConfigurationsMutation.isPending || (!isAdmin ? false : !validateWorkingDaysConfig({
-              workMonday: workConfig.workMonday,
-              workTuesday: workConfig.workTuesday,
-              workWednesday: workConfig.workWednesday,
-              workThursday: workConfig.workThursday,
-              workFriday: workConfig.workFriday,
-              workSaturday: workConfig.workSaturday,
-              workSunday: workConfig.workSunday,
-              hoursPerDay: parseFloat(workConfig.hoursPerDay) || 8
-            }))}
-            className="min-w-32"
-          >
-            {saveAllConfigurationsMutation.isPending ? "Salvando..." : "Salvar Configurações"}
-          </Button>
-        </div>
-      </div>
+              {/* Botões para Jornada de Trabalho */}
+              <div className="flex justify-start gap-4 mt-6 pt-4 border-t">
+                <Button
+                  onClick={() => saveWorkConfigurationMutation.mutate()}
+                  disabled={saveWorkConfigurationMutation.isPending || !validateWorkingDaysConfig({
+                    workMonday: workConfig.workMonday,
+                    workTuesday: workConfig.workTuesday,
+                    workWednesday: workConfig.workWednesday,
+                    workThursday: workConfig.workThursday,
+                    workFriday: workConfig.workFriday,
+                    workSaturday: workConfig.workSaturday,
+                    workSunday: workConfig.workSunday,
+                    hoursPerDay: parseFloat(workConfig.hoursPerDay) || 8
+                  }) || !isAdmin}
+                  className="px-6 py-2"
+                >
+                  {saveWorkConfigurationMutation.isPending ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Salvando...
+                    </>
+                  ) : (
+                    "Salvar Jornada de Trabalho"
+                  )}
+                </Button>
+
+                <Button
+                  variant="outline"
+                  onClick={handleResetWorkConfig}
+                  disabled={!isAdmin}
+                  className="px-4 py-2"
+                >
+                  Restaurar Padrões
+                </Button>
+              </div>
+
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+
+      {/* Modal de confirmação para reset das configurações gerais */}
+      <ConfirmationDialog
+        open={showResetDialog}
+        onOpenChange={setShowResetDialog}
+        title="Restaurar Configurações Padrão"
+        description="Tem certeza que deseja restaurar todas as configurações gerais (informações da empresa, precificação e alertas) para os valores padrão? Esta ação será salva automaticamente."
+        confirmText="Sim, Restaurar e Salvar"
+        cancelText="Cancelar"
+        onConfirm={confirmReset}
+      />
+
+      {/* Modal de confirmação para reset das configurações de trabalho */}
+      <ConfirmationDialog
+        open={showResetWorkConfigDialog}
+        onOpenChange={setShowResetWorkConfigDialog}
+        title="Restaurar Jornada de Trabalho Padrão"
+        description="Tem certeza que deseja restaurar a jornada de trabalho (dias da semana e horários) para os valores padrão? Esta ação será salva automaticamente."
+        confirmText="Sim, Restaurar e Salvar"
+        cancelText="Cancelar"
+        onConfirm={confirmResetWorkConfig}
+      />
     </div>
   );
 }
