@@ -60,16 +60,39 @@ export class BackupController {
           })
         );
 
-        // 3. Restaurar produtos
+        // 3. Restaurar produtos (SEM CAMPO COST)
         const restoredProducts = await Promise.all(
           products.map(async (product: any) => {
-            const { id, recipes, createdAt, updatedAt, ...productData } =
-              product;
+            // Extrair apenas campos válidos do schema Product
+            const {
+              name,
+              category,
+              description,
+              isAlsoIngredient,
+              marginPercentage,
+              preparationTimeMinutes,
+              salePrice,
+              yield: productYield,
+              yieldUnit,
+            } = product;
+
             return tx.product.create({
               data: {
-                ...productData,
-                createdAt: createdAt ? new Date(createdAt) : new Date(),
-                updatedAt: updatedAt ? new Date(updatedAt) : new Date(),
+                name,
+                category,
+                description,
+                isAlsoIngredient: isAlsoIngredient ?? false,
+                marginPercentage,
+                preparationTimeMinutes,
+                salePrice,
+                yield: productYield,
+                yieldUnit,
+                createdAt: product.createdAt
+                  ? new Date(product.createdAt)
+                  : new Date(),
+                updatedAt: product.updatedAt
+                  ? new Date(product.updatedAt)
+                  : new Date(),
               },
             });
           })
@@ -89,37 +112,28 @@ export class BackupController {
         // 5. Restaurar receitas
         let recipeCount = 0;
         for (const product of products) {
-          if (product.recipes && Array.isArray(product.recipes)) {
+          if (product.recipes && product.recipes.length > 0) {
             for (const recipe of product.recipes) {
-              const newProductId = productIdMap.get(product.id);
+              const newProductId = productIdMap.get(recipe.productId);
+              const newIngredientId = recipe.ingredientId
+                ? ingredientIdMap.get(recipe.ingredientId)
+                : null;
+              const newProductIngredientId = recipe.productIngredientId
+                ? productIdMap.get(recipe.productIngredientId)
+                : null;
 
-              const recipeData: any = {
-                productId: newProductId,
-                quantity: recipe.quantity,
-                unit: recipe.unit,
-              };
-
-              // Mapear ingrediente ou produto usado na receita
-              if (recipe.ingredientId) {
-                const newIngredientId = ingredientIdMap.get(
-                  recipe.ingredientId
-                );
-                if (newIngredientId) {
-                  recipeData.ingredientId = newIngredientId;
-                }
+              if (newProductId) {
+                await tx.recipe.create({
+                  data: {
+                    quantity: recipe.quantity,
+                    unit: recipe.unit,
+                    productId: newProductId,
+                    ingredientId: newIngredientId,
+                    productIngredientId: newProductIngredientId,
+                  },
+                });
+                recipeCount++;
               }
-
-              if (recipe.productIngredientId) {
-                const newProductIngredientId = productIdMap.get(
-                  recipe.productIngredientId
-                );
-                if (newProductIngredientId) {
-                  recipeData.productIngredientId = newProductIngredientId;
-                }
-              }
-
-              await tx.recipe.create({ data: recipeData });
-              recipeCount++;
             }
           }
         }
@@ -141,30 +155,22 @@ export class BackupController {
         // 7. Restaurar histórico de preços
         const restoredPriceHistory = await Promise.all(
           priceHistory.map(async (history: any) => {
-            const { id, createdAt, ingredientId, productId, ...historyData } =
-              history;
+            const newIngredientId = history.ingredientId
+              ? ingredientIdMap.get(history.ingredientId)
+              : null;
+            const newProductId = history.productId
+              ? productIdMap.get(history.productId)
+              : null;
 
-            const historyRecord: any = {
-              ...historyData,
-              createdAt: createdAt ? new Date(createdAt) : new Date(),
-            };
-
-            // Mapear IDs de ingredientes e produtos no histórico
-            if (ingredientId) {
-              const newIngredientId = ingredientIdMap.get(ingredientId);
-              if (newIngredientId) {
-                historyRecord.ingredientId = newIngredientId;
-              }
-            }
-
-            if (productId) {
-              const newProductId = productIdMap.get(productId);
-              if (newProductId) {
-                historyRecord.productId = newProductId;
-              }
-            }
-
-            return tx.priceHistory.create({ data: historyRecord });
+            const { id, createdAt, ...historyData } = history;
+            return tx.priceHistory.create({
+              data: {
+                ...historyData,
+                ingredientId: newIngredientId,
+                productId: newProductId,
+                createdAt: createdAt ? new Date(createdAt) : new Date(),
+              },
+            });
           })
         );
 

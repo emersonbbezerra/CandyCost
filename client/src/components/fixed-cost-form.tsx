@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useCurrencySymbol } from "@/contexts/SettingsContext";
 import { FIXED_COST_CATEGORIES, RECURRENCE_TYPES } from "@shared/constants";
 import type { FixedCost, InsertFixedCost } from "@shared/schema";
+import { Loader2 } from "lucide-react";
 import { useState } from "react";
 
 interface FixedCostFormProps {
@@ -19,6 +20,44 @@ interface FixedCostFormProps {
 
 export function FixedCostForm({ fixedCost, onSubmit, onCancel, isLoading }: FixedCostFormProps) {
   const currencySymbol = useCurrencySymbol();
+
+  // Estado para o campo de valor formatado
+  const [valueDisplayValue, setValueDisplayValue] = useState(() => {
+    const initialValue = typeof fixedCost?.value === "number"
+      ? fixedCost.value
+      : (typeof fixedCost?.value === "string"
+        ? parseFloat((fixedCost.value as string).replace(',', '.'))
+        : 0);
+    return initialValue.toLocaleString('pt-BR', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+  });
+
+  // Funções auxiliares para formatação monetária
+  const formatCurrency = (value: string) => {
+    // Remove tudo que não for dígito
+    const numericValue = value.replace(/\D/g, '');
+
+    // Se estiver vazio, retorna 0,00
+    if (!numericValue || numericValue === '0') return "0,00";
+
+    // Converte para centavos e formata
+    const cents = parseInt(numericValue);
+    const reais = cents / 100;
+
+    return reais.toLocaleString('pt-BR', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+  };
+
+  const parseCurrencyToNumber = (formattedValue: string) => {
+    // Remove separadores de milhares e substitui vírgula por ponto
+    const numericString = formattedValue.replace(/\./g, '').replace(',', '.');
+    return parseFloat(numericString) || 0;
+  };
+
   const [formData, setFormData] = useState<InsertFixedCost>({
     name: fixedCost?.name || "",
     category: fixedCost?.category || "",
@@ -96,11 +135,28 @@ export function FixedCostForm({ fixedCost, onSubmit, onCancel, isLoading }: Fixe
             <Label htmlFor="value">Valor ({currencySymbol}) *</Label>
             <Input
               id="value"
-              type="number"
-              step="0.01"
-              min="0"
-              value={formData.value}
-              onChange={(e) => handleInputChange("value", e.target.value)}
+              type="text"
+              value={valueDisplayValue}
+              onChange={(e) => {
+                const formattedValue = formatCurrency(e.target.value);
+                setValueDisplayValue(formattedValue);
+                // Atualizar o valor numérico no form
+                const numericValue = parseCurrencyToNumber(formattedValue);
+                setFormData({ ...formData, value: numericValue });
+              }}
+              onFocus={e => e.target.select()}
+              onKeyDown={(e) => {
+                // Permitir apenas números e teclas de controle
+                const allowedKeys = [
+                  'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight',
+                  'Home', 'End', 'Tab', 'Enter'
+                ];
+
+                if (!allowedKeys.includes(e.key) &&
+                  !/[0-9]/.test(e.key)) {
+                  e.preventDefault();
+                }
+              }}
               placeholder="0,00"
               required
             />
@@ -147,7 +203,14 @@ export function FixedCostForm({ fixedCost, onSubmit, onCancel, isLoading }: Fixe
 
           <div className="flex gap-2 pt-4">
             <Button type="submit" disabled={isLoading}>
-              {isLoading ? "Salvando..." : (fixedCost ? "Atualizar" : "Criar")}
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Salvando...
+                </>
+              ) : (
+                fixedCost ? "Atualizar" : "Salvar"
+              )}
             </Button>
             <Button type="button" variant="outline" onClick={onCancel}>
               Cancelar

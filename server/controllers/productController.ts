@@ -142,10 +142,6 @@ export const updateProduct = async (req: Request, res: Response) => {
 
     // Capturar custo atual ANTES da atualização
     const oldCost = await productService.calculateProductCost(id);
-    console.log(
-      '[ProductController] Old cost before update:',
-      oldCost.costPerYieldUnit
-    );
 
     // Ajustar tipos para compatibilidade com Partial<InsertProduct>
     const parsedSalePrice =
@@ -181,15 +177,7 @@ export const updateProduct = async (req: Request, res: Response) => {
       yieldUnit:
         typeof data.yieldUnit === 'string' ? data.yieldUnit : undefined,
     };
-    // Log simples para depuração (pode ser removido depois)
-    console.log(
-      '[updateProduct] id:',
-      id,
-      'raw body:',
-      req.body,
-      'parsed:',
-      updateData
-    );
+
     // Remover campos undefined para evitar erro do Prisma
     Object.keys(updateData).forEach((key) => {
       if (updateData[key as keyof typeof updateData] === undefined) {
@@ -201,10 +189,6 @@ export const updateProduct = async (req: Request, res: Response) => {
 
     // Recalcular custo APÓS a atualização
     const newCost = await productService.calculateProductCost(id);
-    console.log(
-      '[ProductController] New cost after update:',
-      newCost.costPerYieldUnit
-    );
 
     // Registrar no histórico se campos que afetam custo foram alterados
     const costAffectingFields = [
@@ -220,28 +204,11 @@ export const updateProduct = async (req: Request, res: Response) => {
     let costChanged = false;
 
     if (changedFields.length > 0) {
-      console.log(
-        '[ProductController] Cost-affecting fields changed:',
-        changedFields
-      );
-
       const oldCostPerUnit = oldCost.costPerYieldUnit ?? 0;
       const newCostPerUnit = newCost.costPerYieldUnit ?? 0;
       const threshold = 0.0001;
 
-      console.log(
-        `[ProductController] Cost comparison: ${oldCostPerUnit.toFixed(
-          6
-        )} -> ${newCostPerUnit.toFixed(6)}, diff: ${Math.abs(
-          newCostPerUnit - oldCostPerUnit
-        ).toFixed(6)}`
-      );
-
       if (Math.abs(newCostPerUnit - oldCostPerUnit) > threshold) {
-        console.log(
-          '[ProductController] Registering cost change in price history...'
-        );
-
         const changeReason = `Atualização de ${changedFields.join(', ')}`;
 
         await priceHistoryService.createPriceHistory({
@@ -254,21 +221,12 @@ export const updateProduct = async (req: Request, res: Response) => {
         });
 
         costChanged = true;
-        console.log('[ProductController] Price history recorded successfully');
-      } else {
-        console.log(
-          '[ProductController] Cost change too small, not recording in history'
-        );
       }
     }
 
     // 🚀 NOVA FUNCIONALIDADE: Se este produto também é usado como ingrediente e o custo mudou,
     // propagar as mudanças para outros produtos que o usam como ingrediente
     if (costChanged && product.isAlsoIngredient) {
-      console.log(
-        '[ProductController] Product is also an ingredient and cost changed, propagating changes...'
-      );
-
       try {
         // Propagar mudanças para produtos que usam este produto como ingrediente
         const processedProducts = new Set<string>();
@@ -277,10 +235,6 @@ export const updateProduct = async (req: Request, res: Response) => {
         await productService.propagateCostChangeToProductDependencies(
           [id],
           processedProducts
-        );
-
-        console.log(
-          '[ProductController] Cost change propagation completed successfully'
         );
       } catch (propagationError) {
         console.error(

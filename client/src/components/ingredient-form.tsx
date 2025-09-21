@@ -13,7 +13,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { INGREDIENT_CATEGORIES, UNITS } from "@shared/constants";
 import { insertIngredientSchema, type Ingredient } from "@shared/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -31,6 +32,33 @@ export function IngredientForm({ open, onOpenChange, ingredient }: IngredientFor
   const currencySymbol = useCurrencySymbol();
   const formatCurrencyWithSymbol = useFormatCurrency();
 
+  // Estado para o campo de preço formatado
+  const [priceDisplayValue, setPriceDisplayValue] = useState("0,00");
+
+  // Funções auxiliares para formatação monetária
+  const formatCurrency = (value: string) => {
+    // Remove tudo que não for dígito
+    const numericValue = value.replace(/\D/g, '');
+
+    // Se estiver vazio, retorna 0,00
+    if (!numericValue || numericValue === '0') return "0,00";
+
+    // Converte para centavos e formata
+    const cents = parseInt(numericValue);
+    const reais = cents / 100;
+
+    return reais.toLocaleString('pt-BR', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+  };
+
+  const parseCurrencyToNumber = (formattedValue: string) => {
+    // Remove separadores de milhares e substitui vírgula por ponto
+    const numericString = formattedValue.replace(/\./g, '').replace(',', '.');
+    return parseFloat(numericString) || 0;
+  };
+
   const form = useForm<z.infer<typeof insertIngredientSchema>>({
     resolver: zodResolver(insertIngredientSchema),
     defaultValues: {
@@ -46,14 +74,20 @@ export function IngredientForm({ open, onOpenChange, ingredient }: IngredientFor
   // Atualizar formulário quando o ingrediente muda
   useEffect(() => {
     if (ingredient) {
+      const price = ingredient.price ?? 0;
       form.reset({
         name: ingredient.name || "",
         category: ingredient.category || "",
         quantity: ingredient.quantity ?? 0,
         unit: ingredient.unit === 'unidade' ? 'un' : (ingredient.unit || ""),
-        price: ingredient.price ?? 0,
+        price: price,
         brand: ingredient.brand || "",
       });
+      // Atualizar o valor formatado do preço
+      setPriceDisplayValue(price.toLocaleString('pt-BR', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }));
     } else {
       form.reset({
         name: "",
@@ -63,6 +97,7 @@ export function IngredientForm({ open, onOpenChange, ingredient }: IngredientFor
         price: 0,
         brand: "",
       });
+      setPriceDisplayValue("0,00");
     }
   }, [ingredient, form]);
 
@@ -75,6 +110,7 @@ export function IngredientForm({ open, onOpenChange, ingredient }: IngredientFor
       costInvalidation.invalidateOnIngredientChange();
       invalidateIngredientUpdates(); // Invalidação específica para dashboard
       successToast("Sucesso", "Ingrediente criado com sucesso!");
+      setPriceDisplayValue("0,00");
       onOpenChange(false);
       form.reset();
     },
@@ -128,8 +164,13 @@ export function IngredientForm({ open, onOpenChange, ingredient }: IngredientFor
 
   const isLoading = createMutation.isPending || updateMutation.isPending;
 
+  const handleFormClose = () => {
+    setPriceDisplayValue("0,00");
+    onOpenChange(false);
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleFormClose}>
       <DialogContent className="max-w-md max-h-screen overflow-y-auto" aria-describedby="ingredient-form-description">
         <DialogHeader>
           <DialogTitle>
@@ -189,7 +230,14 @@ export function IngredientForm({ open, onOpenChange, ingredient }: IngredientFor
                   <FormItem>
                     <FormLabel>Quantidade</FormLabel>
                     <FormControl>
-                      <Input type="number" step="0.001" placeholder="5" {...field} onChange={e => field.onChange(Number(e.target.value))} />
+                      <Input
+                        type="number"
+                        step="0.001"
+                        placeholder="5"
+                        {...field}
+                        onChange={e => field.onChange(Number(e.target.value))}
+                        onFocus={e => e.target.select()}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -231,7 +279,31 @@ export function IngredientForm({ open, onOpenChange, ingredient }: IngredientFor
                   <FormItem>
                     <FormLabel>Preço de Compra ({currencySymbol})</FormLabel>
                     <FormControl>
-                      <Input type="number" step="0.01" placeholder="12.50" {...field} onChange={e => field.onChange(Number(e.target.value))} />
+                      <Input
+                        type="text"
+                        placeholder="0,00"
+                        value={priceDisplayValue}
+                        onChange={(e) => {
+                          const formattedValue = formatCurrency(e.target.value);
+                          setPriceDisplayValue(formattedValue);
+                          // Atualizar o valor numérico no form
+                          const numericValue = parseCurrencyToNumber(formattedValue);
+                          field.onChange(numericValue);
+                        }}
+                        onFocus={e => e.target.select()}
+                        onKeyDown={(e) => {
+                          // Permitir apenas números e teclas de controle
+                          const allowedKeys = [
+                            'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight',
+                            'Home', 'End', 'Tab', 'Enter'
+                          ];
+
+                          if (!allowedKeys.includes(e.key) &&
+                            !/[0-9]/.test(e.key)) {
+                            e.preventDefault();
+                          }
+                        }}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -278,13 +350,20 @@ export function IngredientForm({ open, onOpenChange, ingredient }: IngredientFor
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => onOpenChange(false)}
+                onClick={handleFormClose}
                 disabled={isLoading}
               >
                 Cancelar
               </Button>
               <Button type="submit" disabled={isLoading}>
-                {isLoading ? "Salvando..." : "Salvar Ingrediente"}
+                {isLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Salvando...
+                  </>
+                ) : (
+                  "Salvar Ingrediente"
+                )}
               </Button>
             </DialogFooter>
           </form>
